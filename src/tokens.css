@@ -33,6 +33,9 @@
   /* Color — semánticos */
   --color-danger: #ff3b30;
   --color-success: #34c759;
+  --color-warning: #ff9500;
+  --color-warning-bg: rgba(255, 149, 0, 0.12);
+  --color-warning-text: #8a4b00;
   --color-weekend: #fff8f0;
   --color-weekend-label: #c2752e;
 
@@ -48,6 +51,7 @@
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  --radius-card: 30px; /* tarjetas de día en teléfono, estilo App Library */
   --radius-pill: 999px;
 
   /* Espaciado (escala de 4/8) */
@@ -63,6 +67,7 @@
   /* Elevación */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.14);
   --backdrop: rgba(0, 0, 0, 0.28);
 

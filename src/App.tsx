@@ -1,16 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { Session } from '@supabase/supabase-js'
 import { Icon } from './icons'
+import { supabase, supabaseConfigured } from './supabase'
+import { addAccountRow, loadAll, syncNotes, syncTasks, type Group, type Note, type Task } from './data'
 import './App.css'
 
-type Group = 'account' | 'office' | 'personal'
-type Task = { id: string; title: string; date: string; time: string; group: Group; account: string; done: boolean }
-type Note = { id: string; title: string; account: string; created: string; group: Group; done?: boolean }
 type WheelColumnProps = { label: string; values: string[]; value: string; onChange: (next: string) => void }
 
 const pad = (value: number) => String(value).padStart(2, '0')
 const dateKey = (date: Date) => date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 const today = dateKey(new Date())
-const makeDate = (day: number) => dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), day))
 const monthToken = (date: Date) => dateKey(new Date(date.getFullYear(), date.getMonth(), 1))
 function datesInMonth(month: Date): (Date | null)[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
@@ -22,20 +21,8 @@ function datesInMonth(month: Date): (Date | null)[] {
     return day < 1 || day > count ? null : new Date(month.getFullYear(), month.getMonth(), day)
   })
 }
-const seedAccounts = ['ECU Basecamp', 'Town of Erie', 'Inflection', 'Trabajo general KG', 'Personal']
-const seedTasks: Task[] = [
-  { id: 'a', title: 'Inspección del edificio', date: makeDate(3), time: '09:00', group: 'account', account: 'Town of Erie', done: false },
-  { id: 'b', title: 'Revisar entrenamiento OCQ', date: makeDate(5), time: '13:30', group: 'office', account: '', done: false },
-  { id: 'c', title: 'Visita a ECU Basecamp', date: makeDate(9), time: '10:00', group: 'account', account: 'ECU Basecamp', done: false },
-]
-const seedNotes: Note[] = [
-  { id: 'n1', title: 'Llevar enzymes', account: 'ECU Basecamp', created: today, group: 'account', done: false },
-  { id: 'n2', title: 'Llamar para confirmar acceso', account: 'Town of Erie', created: today, group: 'account', done: false },
-  { id: 'n3', title: 'Actualizar lista de suministros', account: 'Trabajo general KG', created: today, group: 'office', done: false },
-]
-function readStore<T,>(key: string, fallback: T): T {
-  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback } catch { return fallback }
-}
+// Cuentas que siempre aparecen como opción, aunque aún no haya datos.
+const baseAccounts = ['Trabajo general KG', 'Personal']
 function timeParts(value: string) {
   const parts = value.split(':')
   const h24 = Number(parts[0] || 9), minute = parts[1] || '00'
@@ -156,10 +143,11 @@ function TimeWheelPicker({ value, onChange, label = 'Hora' }: { value: string; o
     <WheelColumn label="AM / PM" values={['AM', 'PM']} value={parts.period} onChange={period => update(parts.hour, minute, period)} />
   </div>
 }
-function TimeField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+function TimeField({ value, onChange, conflicts = [] }: { value: string; onChange: (next: string) => void; conflicts?: Task[] }) {
   return <div className="form-row time-row">
     <div className="row-head"><span className="field-label">Hora</span><span className="row-value">{formatTime(value)}</span></div>
     <TimeWheelPicker value={value} onChange={onChange} />
+    <div aria-live="polite">{conflicts.length > 0 && <p className="conflict-note" role="status"><Icon name="alert" size={18} /><span>Esta cita entra en conflicto con {conflicts.map((task, index) => <span key={task.id}>{index > 0 && (index === conflicts.length - 1 ? ' y ' : ', ')}<b>“{task.title}”</b></span>)} a las {formatTime(value)}.</span></p>}</div>
   </div>
 }
 const groupOptions: [Group, string][] = [['account', 'Cuenta'], ['office', 'Trabajo KG'], ['personal', 'Personal']]
@@ -177,19 +165,36 @@ function AccountPicker({ id, label, value, onChange, accounts, onAdd, required =
 }
 const longDate = new Intl.DateTimeFormat('es-US', { weekday: 'long', month: 'long', day: 'numeric' })
 const monthName = new Intl.DateTimeFormat('es-US', { month: 'long' })
+const weekdayShort = new Intl.DateTimeFormat('es-US', { weekday: 'short' })
+const weekdayLong = new Intl.DateTimeFormat('es-US', { weekday: 'long' })
 const capitalize = (text: string) => text.replace(/^./, letter => letter.toLocaleUpperCase())
-function App() {
+function Planner({ session }: { session: Session }) {
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [monthStart] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1))
   const [selected, setSelected] = useState(today)
-  const [tasks, setTasks] = useState(() => readStore<Task[]>('smart-planner-tasks', seedTasks))
-  const [notes, setNotes] = useState(() => readStore<Note[]>('smart-planner-notes', seedNotes))
-  const [accounts, setAccounts] = useState(() => readStore<string[]>('smart-planner-accounts', seedAccounts))
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [notes, setNotes] = useState<Note[]>([])
+  const [accounts, setAccounts] = useState<string[]>(baseAccounts)
+  const [loading, setLoading] = useState(true)
+  const [syncError, setSyncError] = useState('')
+  // Carga los datos del usuario desde Supabase al iniciar sesión.
+  useEffect(() => {
+    let active = true
+    loadAll().then(data => {
+      if (!active) return
+      setTasks(data.tasks); setNotes(data.notes)
+      setAccounts(Array.from(new Set(baseAccounts.concat(data.accounts))))
+    }).catch(() => { if (active) setSyncError('No se pudieron cargar tus datos. Revisa tu conexión y recarga la página.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [session.user.id])
+  const reportSync = (promise: Promise<unknown>) => promise.catch(() => setSyncError('No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.'))
   const [view, setView] = useState<'calendar' | 'notebook'>('calendar')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | null>(null)
   const [editId, setEditId] = useState('')
   const [backToDay, setBackToDay] = useState(false)
+  const [dayAdding, setDayAdding] = useState(false)
   const [dayTitle, setDayTitle] = useState('')
   const [dayTime, setDayTime] = useState('09:00')
   const [dayGroup, setDayGroup] = useState<Group>('account')
@@ -239,16 +244,17 @@ function App() {
     const label = note.account || (note.group === 'personal' ? 'Personal' : 'Trabajo general KG')
     groups[label] = groups[label] || []
     groups[label].push(note)
-    groups[label].sort((first, second) => Number(Boolean(first.done)) - Number(Boolean(second.done)))
+    // Hechas arriba (tachadas); pendientes debajo en su orden original (sort estable).
+    groups[label].sort((first, second) => Number(Boolean(second.done)) - Number(Boolean(first.done)))
     return groups
   }, {})
-  const saveTasks = (next: Task[]) => { setTasks(next); localStorage.setItem('smart-planner-tasks', JSON.stringify(next)) }
-  const saveNotes = (next: Note[]) => { setNotes(next); localStorage.setItem('smart-planner-notes', JSON.stringify(next)) }
+  const saveTasks = (next: Task[]) => { reportSync(syncTasks(tasks, next)); setTasks(next) }
+  const saveNotes = (next: Note[]) => { reportSync(syncNotes(notes, next)); setNotes(next) }
   const ensureAccount = (value: string) => {
     const clean = value.trim()
     if (!clean || accounts.some(item => item.toLowerCase() === clean.toLowerCase())) return
     const next = accounts.concat(clean)
-    setAccounts(next); localStorage.setItem('smart-planner-accounts', JSON.stringify(next))
+    setAccounts(next); reportSync(addAccountRow(clean))
   }
   const addAccount = (value: string, field: 'day' | 'task' | 'note') => {
     const clean = value.trim()
@@ -258,10 +264,9 @@ function App() {
     else setAccount(clean)
   }
   const groupForNote = (value: string): Group => value.toLowerCase() === 'personal' ? 'personal' : value.toLowerCase() === 'trabajo general kg' ? 'office' : 'account'
-  const groupLabel = (value: Group) => value === 'account' ? 'Cuenta / edificio' : value === 'office' ? 'Trabajo KG' : 'Personal'
 
   const openDay = (key: string) => {
-    setSelected(key); setDayTitle(''); setDayTime('09:00'); setDayGroup('account'); setDayAccount(''); setModal('day')
+    setSelected(key); setDayAdding(false); setModal('day')
     const date = new Date(key + 'T12:00:00')
     if (date.getMonth() !== month.getMonth() || date.getFullYear() !== month.getFullYear()) setMonth(new Date(date.getFullYear(), date.getMonth(), 1))
   }
@@ -275,7 +280,10 @@ function App() {
     if (!dayTitle.trim()) return
     if (dayGroup === 'account') ensureAccount(dayAccount)
     saveTasks(tasks.concat({ id: crypto.randomUUID(), title: dayTitle.trim(), date: selected, time: dayTime, group: dayGroup, account: dayGroup === 'account' ? dayAccount.trim() : '', done: false }))
-    setModal(null)
+    setDayAdding(false) // vuelve a la lista del día para ver la tarea agregada
+  }
+  const startDayTask = () => {
+    setDayTitle(''); setDayTime('09:00'); setDayGroup('account'); setDayAccount(''); setDayAdding(true)
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -289,13 +297,18 @@ function App() {
     } else if (modal === 'note') {
       if (!account.trim()) return
       ensureAccount(account)
-      saveNotes(notes.concat({ id: crypto.randomUUID(), title: title.trim(), account: account.trim(), created: today, group: groupForNote(account), done: false }))
+      const changes = { title: title.trim(), account: account.trim(), group: groupForNote(account) }
+      saveNotes(editId ? notes.map(item => item.id === editId ? { ...item, ...changes } : item) : notes.concat({ id: crypto.randomUUID(), ...changes, created: today, done: false }))
       setModal(null)
     }
   }
+  // Tareas en la misma fecha y hora (excluye la que se está editando).
+  const conflictsAt = (date: string, at: string, excludeId = '') => tasks.filter(task => task.date === date && task.time === at && task.id !== excludeId)
   const completeTask = (task: Task) => saveTasks(tasks.map(item => item.id === task.id ? { ...item, done: !item.done } : item))
   const toggleNote = (note: Note) => saveNotes(notes.map(item => item.id === note.id ? { ...item, done: !item.done } : item))
   const removeNote = (note: Note) => saveNotes(notes.filter(item => item.id !== note.id))
+  const openNote = (note?: Note) => { setBackToDay(false); setEditId(note ? note.id : ''); setTitle(note ? note.title : ''); setAccount(note ? note.account : ''); setModal('note') }
+  const deleteNote = (note: Note) => { if (window.confirm('¿Eliminar “' + note.title + '” del cuaderno? Esta acción no se puede deshacer.')) removeNote(note) }
   const scheduleNote = (note: Note) => {
     setSchedulingNoteId(note.id)
     setScheduleDate(selected)
@@ -333,22 +346,33 @@ function App() {
     const dateTasks = tasks.filter(task => task.date === key).sort((a, b) => a.time.localeCompare(b.time))
     const weekend = date.getDay() === 0 || date.getDay() === 6
     const classes = 'day-cell' + (key === today ? ' is-today' : '') + (key === selected ? ' selected' : '') + (weekend ? ' weekend' : '')
-    const dots = Array.from(new Set(dateTasks.map(task => task.group))).slice(0, 3)
     const label = capitalize(longDate.format(date)) + (dateTasks.length ? ', ' + dateTasks.length + (dateTasks.length === 1 ? ' tarea' : ' tareas') : '')
     return <button key={key} className={classes} onClick={() => openDay(key)} aria-label={label}>
-      <span className="day-number">{date.getDate()}</span>
+      <span className="day-card-head"><span className="day-number">{date.getDate()}</span><span className="day-weekday">{capitalize(weekdayShort.format(date).replace('.', ''))}</span><span className="day-add" aria-hidden="true"><Icon name="plus" size={22} /></span></span>
       <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task ' + task.group + (task.done ? ' done' : '')}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
-      {dots.length > 0 && <span className="day-dots" aria-hidden="true">{dots.map(dot => <i key={dot} className={'dot ' + dot} />)}</span>}
     </button>
   }
   const closeModal = () => setModal(modal === 'task' && backToDay ? 'day' : null)
-  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : 'Agregar al cuaderno'
+  useEffect(() => {
+    if (!modal) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setModal(current => current === 'task' && backToDay ? 'day' : null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [modal, backToDay])
+  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
 
   return <main className={'app-shell view-' + view}>
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark"><Icon name="calendar" size={18} /></span><span>Smart Planner</span></a>
-      <Segmented label="Vista" className="view-switch" value={view} onChange={setView} options={[['calendar', 'Calendario'], ['notebook', <>Cuaderno{notes.length > 0 && <b className="badge">{notes.length}</b>}</>]]} />
+      <div className="topbar-actions">
+        <Segmented label="Vista" className="view-switch" value={view} onChange={setView} options={[['calendar', 'Calendario'], ['notebook', <>Cuaderno{notes.length > 0 && <b className="badge">{notes.length}</b>}</>]]} />
+        <button className="icon-button account-button" onClick={() => { void supabase.auth.signOut() }} aria-label="Cerrar sesión" title={'Cerrar sesión (' + (session.user.user_metadata.user_name || session.user.email || 'GitHub') + ')'}>
+          {session.user.user_metadata.avatar_url ? <img src={session.user.user_metadata.avatar_url} alt="" /> : <Icon name="logout" />}
+        </button>
+      </div>
     </header>
+    {loading && <div className="sync-banner" role="status">Cargando tus datos…</div>}
+    {syncError && <div className="sync-banner error" role="alert">{syncError}<button className="icon-button" onClick={() => setSyncError('')} aria-label="Cerrar aviso"><Icon name="close" size={16} /></button></div>}
     <div className="workspace">
       <section className="main-column">
         {view === 'calendar' ? <section className="calendar-card">
@@ -369,13 +393,17 @@ function App() {
           </div>
           <div className="calendar-legend"><span><i className="dot account" />Cuenta / edificio</span><span><i className="dot office" />Trabajo KG</span><span><i className="dot personal" />Personal</span><span><i className="dot weekend-dot" />Fin de semana</span></div>
         </section> : <>
-          <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => { setTitle(''); setAccount(''); setModal('note') }}><Icon name="plus" size={18} />Agregar</button></div>
+          <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
           <section className="notebook-board">
             <div className="notebook-board-heading"><span>Cuenta</span><span>Tarea</span></div>
             {Object.entries(groupedNotes).map(([accountName, items]) => <div className="notebook-row" key={accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
-              <button className="check-button" onClick={() => toggleNote(note)} aria-label={note.done ? 'Reabrir: ' + note.title : 'Marcar como hecho: ' + note.title} aria-pressed={Boolean(note.done)}><span>{note.done && <Icon name="check" size={14} />}</span></button>
+              <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
               <span className="notebook-task-title">{note.title}</span>
-              {!note.done && <button className="text-button schedule-button" onClick={() => scheduleNote(note)}>Programar</button>}
+              <span className="note-actions">
+                {!note.done && <button className="note-action" onClick={() => scheduleNote(note)} aria-label={'Programar: ' + note.title} title="Programar"><Icon name="calendar" size={19} /></button>}
+                {!note.done && <button className="note-action" onClick={() => openNote(note)} aria-label={'Editar: ' + note.title} title="Editar"><Icon name="pencil" size={19} /></button>}
+                <button className="note-action danger" onClick={() => deleteNote(note)} aria-label={'Eliminar: ' + note.title} title="Eliminar"><Icon name="trash" size={19} /></button>
+              </span>
             </article>)}</div></div>)}
             {!notes.length && <div className="empty-notebook">No tienes tareas en el cuaderno.</div>}
           </section>
@@ -390,30 +418,39 @@ function App() {
       <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>
     </div>
 
-    {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeModal() }}><section className={'modal' + (modal === 'day' ? ' day-modal' : '')} role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <span className="sheet-grabber" aria-hidden="true" />
-      <header className="sheet-header"><h2 id="modal-title">{modalTitle}</h2><button className="icon-button modal-close" onClick={closeModal} aria-label="Cerrar"><Icon name="close" size={18} /></button></header>
-      {modal === 'day' ? <>
-        <form className="sheet-form" onSubmit={submitDayTask}>
-          <div className="form-card">
-            <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
-            <TimeField value={dayTime} onChange={setDayTime} />
-            <GroupField value={dayGroup} onChange={setDayGroup} />
-            {dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
-          </div>
-          <button className="primary-button block" type="submit">Guardar</button>
-        </form>
-        {dayTasks.length > 0 && <div className="list-section"><div className="list-heading"><span>Este día</span><span>{dayTasks.length} {dayTasks.length === 1 ? 'tarea' : 'tareas'}</span></div><div className="form-card">{dayTasks.map(task => <article key={task.id} className={'agenda-item' + (task.done ? ' completed' : '')}>
-          <button className="check-button" onClick={() => completeTask(task)} aria-label={task.done ? 'Marcar como pendiente' : 'Completar tarea'} aria-pressed={task.done}><span>{task.done && <Icon name="check" size={14} />}</span></button>
-          <button className="agenda-copy" onClick={() => openTask(task, true)} aria-label={'Editar ' + task.title}><span className="agenda-title">{task.title}</span><span className="agenda-meta"><span>{formatTime(task.time)}</span><span className={'tag ' + task.group}>{groupLabel(task.group)}</span>{task.account && <span>{task.account}</span>}</span></button>
-          <span className="agenda-chevron" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
-        </article>)}</div></div>}
-        {suggestionGroups.map(({ accountName, notes: accountNotes }) => <div className="list-section" key={accountName}><div className="list-heading"><span>Durante esta visita · {accountName}</span></div><div className="form-card">{accountNotes.map(note => <div className="suggestion-row" key={note.id}><span>{note.title}</span><button className="text-button" onClick={() => scheduleNote(note)}>Agregar</button></div>)}</div></div>)}
+    {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeModal() }}><section className={'modal' + (modal === 'day' ? ' day-modal' : '') + (modal === 'day' && !dayAdding ? ' day-card-view' : '')} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      {modal === 'day' && !dayAdding ? <header className="day-card-header">
+        <span className="day-card-number" aria-hidden="true">{selectedDate.getDate()}</span>
+        <h2 id="modal-title"><span className="day-card-weekday">{capitalize(weekdayLong.format(selectedDate))}</span><span className="visually-hidden">, {chosenLabel}</span><small aria-hidden="true">{capitalize(monthName.format(selectedDate))} {selectedDate.getFullYear()}</small></h2>
+        <button className="icon-button day-card-add" onClick={startDayTask} aria-label="Agregar tarea" title="Agregar tarea"><Icon name="plus" size={30} /></button>
+        <button className="visually-hidden" onClick={closeModal}>Cerrar</button>
+      </header> : <>
+        <span className="sheet-grabber" aria-hidden="true" />
+        <header className="sheet-header"><h2 id="modal-title">{modalTitle}</h2><button className="icon-button modal-close" onClick={closeModal} aria-label="Cerrar"><Icon name="close" size={18} /></button></header>
+      </>}
+      {modal === 'day' ? dayAdding ? <form className="sheet-form" onSubmit={submitDayTask}>
+        <div className="form-card">
+          <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
+          <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />
+          <GroupField value={dayGroup} onChange={setDayGroup} />
+          {dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
+        </div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDayAdding(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar</button></div>
+      </form> : <>
+        <div className="day-card-tasks">
+          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task ' + task.group + (task.done ? ' done' : '')} onClick={() => openTask(task, true)} aria-label={formatTime(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
+            <i className="dot" aria-hidden="true" /><span className="day-card-time">{formatTime(task.time)}</span><span className="day-card-title">{task.title}{task.account && <span className="day-card-account"> - {task.account}</span>}</span>
+          </button></li>)}</ul> : <p className="day-card-empty">Sin tareas para este día.<br /><button className="text-button" onClick={startDayTask}><Icon name="plus" size={18} />Agregar tarea</button></p>}
+        </div>
+        {suggestionGroups.length > 0 && <div className="day-card-hints">{suggestionGroups.map(({ accountName, notes: accountNotes }) => <div className="day-card-hint" key={accountName}>
+          <span className="hint-mark" aria-hidden="true">!</span>
+          <div><p>Durante esta visita · {accountName}</p><p>quizá puedas: {accountNotes.map((note, index) => <span key={note.id}>{index > 0 && ', '}<button className="hint-link" onClick={() => scheduleNote(note)} title="Programar en este día" aria-label={'Programar: ' + note.title}>{note.title}</button></span>)}</p></div>
+        </div>)}</div>}
       </> : modal === 'schedule' ? <form className="sheet-form" onSubmit={confirmScheduleNote}>
         <p className="schedule-preview">{notes.find(item => item.id === schedulingNoteId)?.title}</p>
         <div className="form-card">
           <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} required /></label>
-          <TimeField value={scheduleTime} onChange={setScheduleTime} />
+          <TimeField value={scheduleTime} onChange={setScheduleTime} conflicts={conflictsAt(scheduleDate, scheduleTime)} />
         </div>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Cancelar</button><button className="primary-button" type="submit">Programar</button></div>
       </form> : <form className="sheet-form" onSubmit={submit}>
@@ -424,14 +461,45 @@ function App() {
           </> : <>
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
             <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
-            <TimeField value={time} onChange={setTime} />
+            <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />
             <GroupField value={group} onChange={setGroup} />
             {group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
           </>}
         </div>
-        <div className="modal-actions">{editId && modal === 'task' && <button type="button" className="text-button danger" onClick={() => { saveTasks(tasks.filter(task => task.id !== editId)); setModal(backToDay ? 'day' : null) }}>Eliminar</button>}<button type="button" className="secondary-button" onClick={() => setModal(backToDay ? 'day' : null)}>Cancelar</button><button className="primary-button" type="submit">{modal === 'note' ? 'Guardar' : editId ? 'Guardar cambios' : 'Guardar'}</button></div>
+        <div className="modal-actions">{editId && modal === 'task' && <button type="button" className="text-button danger" onClick={() => { saveTasks(tasks.filter(task => task.id !== editId)); setModal(backToDay ? 'day' : null) }}>Eliminar</button>}{editId && modal === 'task' && (() => { const current = tasks.find(task => task.id === editId); return current && <button type="button" className="text-button" onClick={() => completeTask(current)} aria-pressed={current.done}><Icon name="check" size={18} />{current.done ? 'Hecha' : 'Marcar hecha'}</button> })()}<button type="button" className="secondary-button" onClick={() => setModal(backToDay ? 'day' : null)}>Cancelar</button><button className="primary-button" type="submit">{editId ? 'Guardar cambios' : 'Guardar'}</button></div>
       </form>}
     </section></div>}
   </main>
+}
+function LoginScreen({ error }: { error?: string }) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(error || '')
+  const signIn = async () => {
+    setBusy(true); setMessage('')
+    const { error: authError } = await supabase.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: window.location.origin } })
+    if (authError) { setBusy(false); setMessage('No se pudo iniciar sesión con GitHub. Inténtalo de nuevo.') }
+  }
+  return <main className="login-screen">
+    <section className="login-card">
+      <span className="brand-mark login-mark"><Icon name="calendar" size={30} /></span>
+      <h1>Smart Planner</h1>
+      <p>Tu calendario de trabajo y cuaderno de pendientes, sincronizado en todos tus dispositivos.</p>
+      <button className="github-button" onClick={signIn} disabled={busy || !supabaseConfigured}><Icon name="github" size={20} />{busy ? 'Abriendo GitHub…' : 'Continuar con GitHub'}</button>
+      {!supabaseConfigured && <p className="login-note">Falta configurar Supabase (.env.local).</p>}
+      {message && <p className="login-note error" role="alert">{message}</p>}
+    </section>
+  </main>
+}
+
+function App() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  if (!ready) return null
+  return session ? <Planner key={session.user.id} session={session} /> : <LoginScreen />
 }
 export default App
