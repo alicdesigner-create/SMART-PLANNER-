@@ -48,3 +48,6 @@ create policy "accounts: dueño" on public.accounts for all to authenticated
 -- Solo usuarios autenticados acceden por la API; el rol anónimo no tiene permisos.
 revoke all on public.tasks, public.notes, public.accounts from anon;
 grant select, insert, update, delete on public.tasks, public.notes, public.accounts to authenticated;
+
+-- Realtime: la app recibe avisos de cambios en estas tablas (se filtran por RLS).
+alter publication supabase_realtime add table public.tasks, public.notes, public.accounts;

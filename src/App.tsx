@@ -179,18 +179,49 @@ function Planner({ session }: { session: Session }) {
   const [accounts, setAccounts] = useState<string[]>(baseAccounts)
   const [loading, setLoading] = useState(true)
   const [syncError, setSyncError] = useState('')
-  // Carga los datos del usuario desde Supabase al iniciar sesión.
+  // Guardados en curso: mientras haya alguno, una recarga no debe pisar el cambio optimista.
+  const pendingSaves = useRef(0)
+  // Carga los datos al iniciar sesión y los mantiene al día: avisos en vivo de Supabase (otro dispositivo
+  // cambió algo) y recarga al volver a la app o recuperar la conexión (el teléfono corta el tiempo real en segundo plano).
   useEffect(() => {
     let active = true
-    loadAll().then(data => {
-      if (!active) return
-      setTasks(data.tasks); setNotes(data.notes)
-      setAccounts(Array.from(new Set(baseAccounts.concat(data.accounts))))
-    }).catch(() => { if (active) setSyncError('No se pudieron cargar tus datos. Revisa tu conexión y recarga la página.') })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    let sequence = 0
+    let timer = 0
+    const load = (first: boolean) => {
+      const mine = ++sequence
+      loadAll().then(data => {
+        if (!active || mine !== sequence || (!first && pendingSaves.current > 0)) return
+        setTasks(data.tasks); setNotes(data.notes)
+        setAccounts(Array.from(new Set(baseAccounts.concat(data.accounts))))
+        setSyncError(current => current.startsWith('No se pudieron cargar') ? '' : current)
+      }).catch(() => { if (active) setSyncError('No se pudieron cargar tus datos. Revisa tu conexión y recarga la página.') })
+        .finally(() => { if (active && first) setLoading(false) })
+    }
+    const schedule = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => { if (pendingSaves.current > 0) schedule(); else load(false) }, 400)
+    }
+    load(true)
+    const channel = supabase.channel('planner-' + session.user.id)
+    for (const table of ['tasks', 'notes', 'accounts']) channel.on('postgres_changes', { event: '*', schema: 'public', table }, schedule)
+    channel.subscribe()
+    const onVisible = () => { if (document.visibilityState === 'visible') schedule() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', schedule)
+    window.addEventListener('focus', schedule)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', schedule)
+      window.removeEventListener('focus', schedule)
+      void supabase.removeChannel(channel)
+    }
   }, [session.user.id])
-  const reportSync = (promise: Promise<unknown>) => promise.catch(() => setSyncError('No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.'))
+  const reportSync = (promise: Promise<unknown>) => {
+    pendingSaves.current++
+    return promise.catch(() => setSyncError('No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.')).finally(() => { pendingSaves.current-- })
+  }
   const [view, setView] = useState<'calendar' | 'notebook'>('calendar')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | null>(null)
