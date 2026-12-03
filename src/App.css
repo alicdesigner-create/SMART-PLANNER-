@@ -430,3 +430,25 @@
 @media (max-width: 359px) {
   .brand span:last-child { display: none; }
 }
+
+/* Pulsación larga: no seleccionar texto ni mostrar el menú nativo del navegador. */
+.pressable { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* Hoja de acciones (pulsación larga sobre una tarea) */
+.action-backdrop { position: fixed; inset: 0; z-index: 25; display: flex; align-items: flex-end; justify-content: center; padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom)); background: var(--backdrop); animation: fade-in 0.2s ease; }
+.action-sheet { width: min(100%, 420px); display: grid; gap: var(--space-2); animation: sheet-up var(--duration) var(--ease); }
+.action-group { overflow: hidden; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-lg); }
+.action-title { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); text-align: center; border-bottom: var(--hairline); font-size: var(--text-sm); color: var(--color-label-2); }
+.action-title b { color: var(--color-label); font-weight: var(--weight-semibold); font-size: var(--text-md); overflow-wrap: anywhere; }
+.action-button { width: 100%; min-height: 54px; padding: 0 var(--space-4); border: 0; background: transparent; display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); color: var(--color-accent); text-align: left; }
+.action-button + .action-button { border-top: var(--hairline); }
+.action-button:hover, .action-button:active { background: var(--color-surface-muted); }
+.action-button.danger { color: var(--color-danger); }
+.action-cancel { min-height: 54px; border: 0; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-lg); color: var(--color-accent); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.row-static { font-size: var(--text-md); }
+@media (min-width: 601px) { .action-backdrop { align-items: center; } }
+
+/* Cuaderno: el título de la tarea es un botón que abre la edición. */
+button.notebook-task-title { min-height: var(--tap); padding: 0 var(--space-1); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+button.notebook-task-title:hover { background: var(--color-accent-soft); }
+.notebook-task.completed button.notebook-task-title { color: var(--color-label-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }

@@ -145,11 +145,14 @@ function TimeWheelPicker({ value, onChange, label = 'Hora' }: { value: string; o
     <WheelColumn label="AM / PM" values={['AM', 'PM']} value={parts.period} onChange={period => update(parts.hour, minute, period)} />
   </div>
 }
+function ConflictNote({ conflicts, time }: { conflicts: Task[]; time: string }) {
+  return <div aria-live="polite">{conflicts.length > 0 && <p className="conflict-note" role="status"><Icon name="alert" size={18} /><span>Esta cita entra en conflicto con {conflicts.map((task, index) => <span key={task.id}>{index > 0 && (index === conflicts.length - 1 ? ' y ' : ', ')}<b>“{task.title}”</b></span>)} a las {formatTime(time)}.</span></p>}</div>
+}
 function TimeField({ value, onChange, conflicts = [] }: { value: string; onChange: (next: string) => void; conflicts?: Task[] }) {
   return <div className="form-row time-row">
     <div className="row-head"><span className="field-label">Hora</span><span className="row-value">{formatTime(value)}</span></div>
     <TimeWheelPicker value={value} onChange={onChange} />
-    <div aria-live="polite">{conflicts.length > 0 && <p className="conflict-note" role="status"><Icon name="alert" size={18} /><span>Esta cita entra en conflicto con {conflicts.map((task, index) => <span key={task.id}>{index > 0 && (index === conflicts.length - 1 ? ' y ' : ', ')}<b>“{task.title}”</b></span>)} a las {formatTime(value)}.</span></p>}</div>
+    <ConflictNote conflicts={conflicts} time={value} />
   </div>
 }
 const groupOptions: [Group, string][] = [['account', 'Cuenta'], ['office', 'Trabajo KG'], ['personal', 'Personal']]
@@ -218,15 +221,44 @@ function Planner({ session }: { session: Session }) {
       void supabase.removeChannel(channel)
     }
   }, [session.user.id])
+  // Si se publica una versión nueva, la app se recarga sola (en un momento seguro: sin formularios abiertos ni guardados en curso).
+  useEffect(() => {
+    const current = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src')
+    if (!current) return
+    let busy = false
+    const check = async () => {
+      if (busy || document.visibilityState !== 'visible') return
+      busy = true
+      try {
+        const html = await (await fetch('/', { cache: 'no-store' })).text()
+        const next = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1]
+        const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+        if (next && next !== current && !document.querySelector('.modal-backdrop, .action-backdrop') && !typing && pendingSaves.current === 0) window.location.reload()
+      } catch { /* sin conexión: se intentará más tarde */ } finally { busy = false }
+    }
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    const interval = window.setInterval(check, 5 * 60 * 1000)
+    void check()
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); window.clearInterval(interval) }
+  }, [])
   const reportSync = (promise: Promise<unknown>) => {
     pendingSaves.current++
     return promise.catch(() => setSyncError('No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.')).finally(() => { pendingSaves.current-- })
   }
   const [view, setView] = useState<'calendar' | 'notebook'>('calendar')
   const [assistantOpen, setAssistantOpen] = useState(false)
-  const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | null>(null)
+  const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | 'move' | null>(null)
   const [editId, setEditId] = useState('')
   const [backToDay, setBackToDay] = useState(false)
+  const [actionTask, setActionTask] = useState<Task | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [moveId, setMoveId] = useState('')
+  const [moveDate, setMoveDate] = useState('')
+  const actionOpenedAt = useRef(0)
+  const pressTimer = useRef(0)
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null)
+  const longPressed = useRef(false)
   const [dayAdding, setDayAdding] = useState(false)
   const [dayTitle, setDayTitle] = useState('')
   const [dayTime, setDayTime] = useState('09:00')
@@ -304,6 +336,7 @@ function Planner({ session }: { session: Session }) {
     if (date.getMonth() !== month.getMonth() || date.getFullYear() !== month.getFullYear()) setMonth(new Date(date.getFullYear(), date.getMonth(), 1))
   }
   const openTask = (task?: Task, fromDay = false) => {
+    if (task) setSelected(task.date)
     setBackToDay(fromDay); setEditId(task ? task.id : ''); setTitle(task ? task.title : '')
     setTime(task ? task.time : '09:00'); setGroup(task ? task.group : 'account'); setAccount(task ? task.account : '')
     setModal('task')
@@ -374,6 +407,51 @@ function Planner({ session }: { session: Session }) {
     setChatInput('')
   }
 
+  // Pulsación larga (o clic derecho) sobre una tarea: abre el menú de acciones.
+  const showActions = (task: Task) => { actionOpenedAt.current = Date.now(); setConfirmDelete(false); setActionTask(task) }
+  const stopPress = () => window.clearTimeout(pressTimer.current)
+  const pressProps = (task: Task) => ({
+    onPointerDown: (event: React.PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      longPressed.current = false
+      pressOrigin.current = { x: event.clientX, y: event.clientY }
+      stopPress()
+      pressTimer.current = window.setTimeout(() => { longPressed.current = true; navigator.vibrate?.(12); showActions(task) }, 500)
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      const origin = pressOrigin.current
+      if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) stopPress()
+    },
+    onPointerUp: stopPress,
+    onPointerLeave: stopPress,
+    onPointerCancel: stopPress,
+    onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); event.stopPropagation(); stopPress(); longPressed.current = true; showActions(task) },
+    // Si el clic viene de una pulsación larga, no abre el día ni la edición.
+    onClickCapture: (event: React.MouseEvent) => { if (longPressed.current) { event.preventDefault(); event.stopPropagation(); longPressed.current = false } },
+  })
+  const closeActions = () => { setActionTask(null); setConfirmDelete(false) }
+  const actionModify = () => { const task = actionTask; if (!task) return; closeActions(); openTask(task, modal === 'day') }
+  const actionMove = () => {
+    const task = actionTask; if (!task) return
+    closeActions(); setMoveId(task.id); setMoveDate(task.date); setBackToDay(modal === 'day'); setModal('move')
+  }
+  const actionDelete = () => {
+    const task = actionTask; if (!task) return
+    if (!confirmDelete) { setConfirmDelete(true); return }
+    saveTasks(tasks.filter(item => item.id !== task.id)); closeActions()
+  }
+  const confirmMove = (event: FormEvent) => {
+    event.preventDefault()
+    if (!moveDate) return
+    saveTasks(tasks.map(item => item.id === moveId ? { ...item, date: moveDate } : item))
+    setModal(backToDay ? 'day' : null)
+  }
+  useEffect(() => {
+    if (!actionTask) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); closeActions() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [actionTask])
   const renderDateCard = (date: Date) => {
     const key = dateKey(date)
     const dateTasks = tasks.filter(task => task.date === key).sort((a, b) => a.time.localeCompare(b.time))
@@ -382,17 +460,17 @@ function Planner({ session }: { session: Session }) {
     const label = capitalize(longDate.format(date)) + (dateTasks.length ? ', ' + dateTasks.length + (dateTasks.length === 1 ? ' tarea' : ' tareas') : '')
     return <button key={key} className={classes} onClick={() => openDay(key)} aria-label={label}>
       <span className="day-card-head"><span className="day-number">{date.getDate()}</span><span className="day-weekday">{capitalize(weekdayShort.format(date).replace('.', ''))}</span><span className="day-add" aria-hidden="true"><Icon name="plus" size={22} /></span></span>
-      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task ' + task.group + (task.done ? ' done' : '')}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
+      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + task.group + (task.done ? ' done' : '')} {...pressProps(task)}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
     </button>
   }
-  const closeModal = () => setModal(modal === 'task' && backToDay ? 'day' : null)
+  const closeModal = () => setModal((modal === 'task' || modal === 'move') && backToDay ? 'day' : null)
   useEffect(() => {
     if (!modal) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setModal(current => current === 'task' && backToDay ? 'day' : null) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('.action-backdrop')) setModal(current => (current === 'task' || current === 'move') && backToDay ? 'day' : null) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [modal, backToDay])
-  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
+  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
 
   return <main className={'app-shell view-' + view}>
     <header className="topbar">
@@ -431,7 +509,7 @@ function Planner({ session }: { session: Session }) {
             <div className="notebook-board-heading"><span>Cuenta</span><span>Tarea</span></div>
             {Object.entries(groupedNotes).map(([accountName, items]) => <div className="notebook-row" key={accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
               <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
-              <span className="notebook-task-title">{note.title}</span>
+              <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
               <span className="note-actions">
                 {!note.done && <button className="note-action" onClick={() => scheduleNote(note)} aria-label={'Programar: ' + note.title} title="Programar"><Icon name="calendar" size={19} /></button>}
                 {!note.done && <button className="note-action" onClick={() => openNote(note)} aria-label={'Editar: ' + note.title} title="Editar"><Icon name="pencil" size={19} /></button>}
@@ -450,6 +528,18 @@ function Planner({ session }: { session: Session }) {
       </aside>}
       {ASSISTANT_ENABLED && <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>}
     </div>
+
+    {actionTask && <div className="action-backdrop" onClick={() => { if (Date.now() - actionOpenedAt.current > 350) closeActions() }} onContextMenu={event => event.preventDefault()}>
+      <section className="action-sheet" role="dialog" aria-modal="true" aria-label={'Acciones de ' + actionTask.title} onClick={event => event.stopPropagation()}>
+        <div className="action-group">
+          <header className="action-title"><b>{actionTask.title}</b><span>{formatTime(actionTask.time)} · {capitalize(new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(actionTask.date + 'T12:00:00')).replace(/\./g, ''))}</span></header>
+          <button className="action-button" onClick={actionModify}><Icon name="pencil" size={22} />Modificar</button>
+          <button className="action-button" onClick={actionMove}><Icon name="calendar" size={22} />Mover a otra fecha</button>
+          <button className="action-button danger" onClick={actionDelete}><Icon name="trash" size={22} />{confirmDelete ? 'Confirmar: eliminar' : 'Eliminar'}</button>
+        </div>
+        <button className="action-cancel" onClick={closeActions}>Cancelar</button>
+      </section>
+    </div>}
 
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeModal() }}><section className={'modal' + (modal === 'day' ? ' day-modal' : '') + (modal === 'day' && !dayAdding ? ' day-card-view' : '')} role="dialog" aria-modal="true" aria-labelledby="modal-title">
       {modal === 'day' && !dayAdding ? <header className="day-card-header">
@@ -471,7 +561,7 @@ function Planner({ session }: { session: Session }) {
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDayAdding(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar</button></div>
       </form> : <>
         <div className="day-card-tasks">
-          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task ' + task.group + (task.done ? ' done' : '')} onClick={() => openTask(task, true)} aria-label={formatTime(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
+          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task pressable ' + task.group + (task.done ? ' done' : '')} {...pressProps(task)} onClick={() => openTask(task, true)} aria-label={formatTime(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
             <i className="dot" aria-hidden="true" /><span className="day-card-time">{formatTime(task.time)}</span><span className="day-card-title">{task.title}{task.account && <span className="day-card-account"> - {task.account}</span>}</span>
           </button></li>)}</ul> : <p className="day-card-empty">Sin tareas para este día.<br /><button className="text-button" onClick={startDayTask}><Icon name="plus" size={18} />Agregar tarea</button></p>}
         </div>
@@ -479,7 +569,14 @@ function Planner({ session }: { session: Session }) {
           <span className="hint-mark" aria-hidden="true">!</span>
           <div><p>Durante esta visita · {accountName}</p><p>quizá puedas: {accountNotes.map((note, index) => <span key={note.id}>{index > 0 && ', '}<button className="hint-link" onClick={() => scheduleNote(note)} title="Programar en este día" aria-label={'Programar: ' + note.title}>{note.title}</button></span>)}</p></div>
         </div>)}</div>}
-      </> : modal === 'schedule' ? <form className="sheet-form" onSubmit={confirmScheduleNote}>
+      </> : modal === 'move' ? <form className="sheet-form" onSubmit={confirmMove}>
+        <p className="schedule-preview">{tasks.find(item => item.id === moveId)?.title}</p>
+        <div className="form-card">
+          <label className="form-row"><span className="field-label">Nueva fecha</span><input type="date" autoFocus value={moveDate} onChange={event => setMoveDate(event.target.value)} required /></label>
+          {(() => { const moving = tasks.find(item => item.id === moveId); return moving && <div className="form-row"><span className="field-label">Hora</span><span className="row-static">{formatTime(moving.time)}</span><ConflictNote conflicts={conflictsAt(moveDate, moving.time, moving.id)} time={moving.time} /></div> })()}
+        </div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={closeModal}>Cancelar</button><button className="primary-button" type="submit">Mover</button></div>
+      </form> : modal === 'schedule' ? <form className="sheet-form" onSubmit={confirmScheduleNote}>
         <p className="schedule-preview">{notes.find(item => item.id === schedulingNoteId)?.title}</p>
         <div className="form-card">
           <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} required /></label>
