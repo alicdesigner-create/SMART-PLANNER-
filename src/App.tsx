@@ -23,6 +23,8 @@ function datesInMonth(month: Date): (Date | null)[] {
 }
 // Cuentas que siempre aparecen como opción, aunque aún no haya datos.
 const baseAccounts = ['Trabajo general KG', 'Personal']
+// Interruptor del asistente: ponlo en true cuando esté conectado a la IA.
+const ASSISTANT_ENABLED = false
 function timeParts(value: string) {
   const parts = value.split(':')
   const h24 = Number(parts[0] || 9), minute = parts[1] || '00'
@@ -409,13 +411,13 @@ function Planner({ session }: { session: Session }) {
           </section>
         </>}
       </section>
-      {assistantOpen && <aside className="assistant-panel" aria-label="Asistente">
+      {ASSISTANT_ENABLED && assistantOpen && <aside className="assistant-panel" aria-label="Asistente">
         <div className="assistant-header"><span className="assistant-mark"><Icon name="sparkle" size={16} /></span><b>Asistente</b><button type="button" className="icon-button" onClick={() => setAssistantOpen(false)} aria-label="Minimizar asistente"><Icon name="minus" /></button></div>
         <div className="chat-messages">{chatMessages.map((message, index) => <p className={'chat-message ' + message.role} key={index}>{message.text}</p>)}</div>
         <form className="chat-form" onSubmit={sendChat}><textarea value={chatInput} onChange={event => setChatInput(event.target.value)} placeholder="¿Qué necesitas hacer?" rows={1} aria-label="Mensaje para el asistente" /><button type="submit" aria-label="Enviar mensaje" disabled={!chatInput.trim()}><Icon name="arrow-up" size={18} /></button></form>
         <p className="chat-hint">Por ejemplo: “Mueve la inspección al jueves a las 10”.</p>
       </aside>}
-      <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>
+      {ASSISTANT_ENABLED && <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>}
     </div>
 
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeModal() }}><section className={'modal' + (modal === 'day' ? ' day-modal' : '') + (modal === 'day' && !dayAdding ? ' day-card-view' : '')} role="dialog" aria-modal="true" aria-labelledby="modal-title">
