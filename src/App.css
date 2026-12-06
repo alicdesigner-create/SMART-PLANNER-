@@ -452,3 +452,33 @@
 button.notebook-task-title { min-height: var(--tap); padding: 0 var(--space-1); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
 button.notebook-task-title:hover { background: var(--color-accent-soft); }
 .notebook-task.completed button.notebook-task-title { color: var(--color-label-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+
+/* ---------- Arrastrar y soltar (computadora) ---------- */
+@media (pointer: fine) {
+  .calendar-task.pressable { cursor: grab; }
+}
+body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; }
+.calendar-task.drag-source { opacity: 0.35; }
+.day-cell.drop-target, .day-cell.weekend.drop-target {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  transition: background 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+.drag-ghost {
+  position: fixed; z-index: 60; pointer-events: none; max-width: 220px;
+  transform: translate(-12px, -50%) rotate(-1.5deg) scale(1.04);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); border-radius: 6px; padding: 4px 8px;
+  animation: drag-lift 0.15s var(--ease);
+}
+@keyframes drag-lift { from { transform: translate(-12px, -50%) scale(1); box-shadow: none; } }
+.toast {
+  position: fixed; left: 50%; bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); z-index: 55;
+  transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-pill);
+  background: rgba(28, 28, 30, 0.92); color: #fff; font-size: var(--text-sm);
+  box-shadow: var(--shadow-md); backdrop-filter: blur(12px); animation: toast-in 0.25s var(--ease);
+}
+.toast .text-button { color: #64b5ff; min-height: 32px; font-weight: var(--weight-semibold); }
+.toast .text-button:hover { background: rgba(255, 255, 255, 0.1); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }

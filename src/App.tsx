@@ -407,6 +407,99 @@ function Planner({ session }: { session: Session }) {
     setChatInput('')
   }
 
+  // Arrastrar y soltar con mouse/trackpad (computadora): mueve la tarea a otro día conservando la hora.
+  // En pantallas táctiles se mantiene la pulsación larga → "Mover a otra fecha".
+  type DragState = { task: Task; x: number; y: number; overKey: string }
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
+  const toastTimer = useRef(0)
+  const suppressClickUntil = useRef(0)
+  const moveTaskRef = useRef<(id: string, date: string) => Task | undefined>(() => undefined)
+  moveTaskRef.current = (id, date) => {
+    const task = tasks.find(item => item.id === id)
+    if (!task || task.date === date) return undefined
+    saveTasks(tasks.map(item => item.id === id ? { ...item, date } : item))
+    return task
+  }
+  const conflictsRef = useRef(conflictsAt)
+  conflictsRef.current = conflictsAt
+  const showToast = (text: string, undo?: () => void) => {
+    window.clearTimeout(toastTimer.current)
+    setToast({ text, undo })
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000)
+  }
+  const showToastRef = useRef(showToast)
+  showToastRef.current = showToast
+  const startMouseDrag = (task: Task, event: React.PointerEvent) => {
+    const origin = { x: event.clientX, y: event.clientY }
+    let active = false
+    let pointer = origin
+    let overKey = ''
+    let frame = 0
+    const findTarget = () => {
+      const cell = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>('[data-date]')
+      overKey = cell?.dataset.date || ''
+      setDrag({ task, x: pointer.x, y: pointer.y, overKey })
+    }
+    // Desplaza el calendario cuando el cursor se acerca al borde superior o inferior.
+    const autoScroll = () => {
+      const container = calendarScrollRef.current
+      if (container) {
+        const rect = container.getBoundingClientRect()
+        const zone = 70
+        let speed = 0
+        if (pointer.y < rect.top + zone) speed = -Math.ceil((rect.top + zone - pointer.y) / 5)
+        else if (pointer.y > rect.bottom - zone) speed = Math.ceil((pointer.y - (rect.bottom - zone)) / 5)
+        if (speed) { container.scrollTop += Math.max(-24, Math.min(24, speed)); findTarget() }
+      }
+      frame = requestAnimationFrame(autoScroll)
+    }
+    const onMove = (moveEvent: PointerEvent) => {
+      pointer = { x: moveEvent.clientX, y: moveEvent.clientY }
+      if (!active) {
+        if (longPressed.current) { finish(false); return }
+        if (Math.hypot(pointer.x - origin.x, pointer.y - origin.y) < 6) return
+        active = true
+        stopPress()
+        document.body.classList.add('is-dragging')
+        frame = requestAnimationFrame(autoScroll)
+      }
+      moveEvent.preventDefault()
+      findTarget()
+    }
+    const finish = (drop: boolean) => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('keydown', onKey, true)
+      cancelAnimationFrame(frame)
+      if (!active) return
+      document.body.classList.remove('is-dragging')
+      suppressClickUntil.current = Date.now() + 300
+      setDrag(null)
+      if (!drop || !overKey || overKey === task.date) return
+      const target = overKey
+      const conflicts = conflictsRef.current(target, task.time, task.id)
+      const moved = moveTaskRef.current(task.id, target)
+      if (!moved) return
+      const dayLabel = longDate.format(new Date(target + 'T12:00:00'))
+      showToastRef.current('“' + task.title + '” movida al ' + dayLabel + (conflicts.length ? ' · coincide con otra tarea a las ' + formatTime(task.time) : ''), () => {
+        moveTaskRef.current(task.id, moved.date)
+        setToast(null)
+      })
+    }
+    const onUp = () => finish(true)
+    const onKey = (keyEvent: KeyboardEvent) => { if (keyEvent.key === 'Escape' && active) { keyEvent.stopImmediatePropagation(); finish(false) } }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('keydown', onKey, true)
+  }
+  // Evita que soltar la tarea dispare el clic (abrir el día) justo después del arrastre.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => { if (Date.now() < suppressClickUntil.current) { event.preventDefault(); event.stopPropagation() } }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [])
+
   // Pulsación larga (o clic derecho) sobre una tarea: abre el menú de acciones.
   const showActions = (task: Task) => { actionOpenedAt.current = Date.now(); setConfirmDelete(false); setActionTask(task) }
   const stopPress = () => window.clearTimeout(pressTimer.current)
@@ -415,6 +508,7 @@ function Planner({ session }: { session: Session }) {
       if (event.pointerType === 'mouse' && event.button !== 0) return
       longPressed.current = false
       pressOrigin.current = { x: event.clientX, y: event.clientY }
+      if (event.pointerType === 'mouse' && view === 'calendar') startMouseDrag(task, event)
       stopPress()
       pressTimer.current = window.setTimeout(() => { longPressed.current = true; navigator.vibrate?.(12); showActions(task) }, 500)
     },
@@ -456,11 +550,12 @@ function Planner({ session }: { session: Session }) {
     const key = dateKey(date)
     const dateTasks = tasks.filter(task => task.date === key).sort((a, b) => a.time.localeCompare(b.time))
     const weekend = date.getDay() === 0 || date.getDay() === 6
-    const classes = 'day-cell' + (key === today ? ' is-today' : '') + (key === selected ? ' selected' : '') + (weekend ? ' weekend' : '')
+    const dropTarget = drag && drag.overKey === key && drag.task.date !== key
+    const classes = 'day-cell' + (key === today ? ' is-today' : '') + (key === selected ? ' selected' : '') + (weekend ? ' weekend' : '') + (dropTarget ? ' drop-target' : '')
     const label = capitalize(longDate.format(date)) + (dateTasks.length ? ', ' + dateTasks.length + (dateTasks.length === 1 ? ' tarea' : ' tareas') : '')
-    return <button key={key} className={classes} onClick={() => openDay(key)} aria-label={label}>
+    return <button key={key} className={classes} data-date={key} onClick={() => openDay(key)} aria-label={label}>
       <span className="day-card-head"><span className="day-number">{date.getDate()}</span><span className="day-weekday">{capitalize(weekdayShort.format(date).replace('.', ''))}</span><span className="day-add" aria-hidden="true"><Icon name="plus" size={22} /></span></span>
-      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + task.group + (task.done ? ' done' : '')} {...pressProps(task)}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
+      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + task.group + (task.done ? ' done' : '') + (drag?.task.id === task.id ? ' drag-source' : '')} title="Arrastra para mover a otro día" {...pressProps(task)}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
     </button>
   }
   const closeModal = () => setModal((modal === 'task' || modal === 'move') && backToDay ? 'day' : null)
@@ -529,6 +624,8 @@ function Planner({ session }: { session: Session }) {
       {ASSISTANT_ENABLED && <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>}
     </div>
 
+    {drag && <div className={'drag-ghost calendar-task ' + drag.task.group} style={{ left: drag.x, top: drag.y }} aria-hidden="true"><span className="chip-time">{formatTime(drag.task.time)}</span>{drag.task.title}</div>}
+    {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button type="button" className="text-button" onClick={toast.undo}>Deshacer</button>}</div>}
     {actionTask && <div className="action-backdrop" onClick={() => { if (Date.now() - actionOpenedAt.current > 350) closeActions() }} onContextMenu={event => event.preventDefault()}>
       <section className="action-sheet" role="dialog" aria-modal="true" aria-label={'Acciones de ' + actionTask.title} onClick={event => event.stopPropagation()}>
         <div className="action-group">
