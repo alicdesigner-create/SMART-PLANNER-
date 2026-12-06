@@ -651,9 +651,9 @@ function Planner({ session }: { session: Session }) {
       {modal === 'day' ? dayAdding ? <form className="sheet-form" onSubmit={submitDayTask}>
         <div className="form-card">
           <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
-          <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />
           <GroupField value={dayGroup} onChange={setDayGroup} />
           {dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
+          <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />
         </div>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDayAdding(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar</button></div>
       </form> : <>
@@ -687,10 +687,10 @@ function Planner({ session }: { session: Session }) {
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="¿Qué necesitas recordar?" required /></label>
           </> : <>
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
-            <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
-            <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />
             <GroupField value={group} onChange={setGroup} />
             {group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
+            <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
+            <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />
           </>}
         </div>
         <div className="modal-actions">{editId && modal === 'task' && <button type="button" className="text-button danger" onClick={() => { saveTasks(tasks.filter(task => task.id !== editId)); setModal(backToDay ? 'day' : null) }}>Eliminar</button>}{editId && modal === 'task' && (() => { const current = tasks.find(task => task.id === editId); return current && <button type="button" className="text-button" onClick={() => completeTask(current)} aria-pressed={current.done}><Icon name="check" size={18} />{current.done ? 'Hecha' : 'Marcar hecha'}</button> })()}<button type="button" className="secondary-button" onClick={() => setModal(backToDay ? 'day' : null)}>Cancelar</button><button className="primary-button" type="submit">{editId ? 'Guardar cambios' : 'Guardar'}</button></div>
