@@ -298,6 +298,9 @@
 .floor-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); border-left: 4px solid var(--cat-account); }
 .floor-label { flex: 1; min-width: 0; }
 .paper .floor-area { width: 100%; min-height: 28px; padding: 0; font-size: var(--text-sm); color: var(--color-label); border-bottom: 1px dashed var(--color-label-3); }
+.floor-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--cat-account-bg); color: var(--cat-account); }
+.floor-total span { font-weight: var(--weight-semibold); }
+.floor-total strong { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
 .more-floor { justify-self: start; min-height: 36px; margin: -6px 0 -6px -6px; font-size: var(--text-sm); }
 .measure-summary { padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: var(--hairline); }
 .measure-summary header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
