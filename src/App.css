@@ -290,6 +290,7 @@
   border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
   -webkit-user-select: none; user-select: none; animation: sheet-up var(--duration) var(--ease);
 }
+.measure-sheet .measure-section.editing { outline: 2px solid var(--floor); outline-offset: 6px; border-radius: var(--radius-md); }
 .measure-pad-open .page-editor { padding-bottom: 480px; }
 .pad-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2); }
 .pad-head b { font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -703,3 +704,5 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 @media (pointer: coarse) {
   input, textarea, select { font-size: max(16px, 1em); }
 }
+.measure-sheet .pad-head b { color: var(--floor); }
+.measure-sheet .pad-key.add { background: var(--floor); }
