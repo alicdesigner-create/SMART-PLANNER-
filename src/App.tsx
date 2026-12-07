@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import type { Session } from '@supabase/supabase-js'
 import { Icon } from './icons'
 import { supabase, supabaseConfigured } from './supabase'
+import { billingStarsFor, isBillingStar } from './billing'
 import { addAccountRow, loadAll, syncNotes, syncTasks, type Group, type Note, type Task } from './data'
 import './App.css'
 
@@ -321,7 +322,7 @@ function Planner({ session }: { session: Session }) {
     const frame = window.requestAnimationFrame(() => { const start = pendingStartRef.current; if (start?.classList.contains('after-done')) start.scrollIntoView({ block: 'start' }) })
     return () => window.cancelAnimationFrame(frame)
   }, [view])
-  const dayTasks = tasks.filter(task => task.date === selected).sort((a, b) => a.time.localeCompare(b.time))
+  const dayTasks = billingStarsFor(selected).concat(tasks.filter(task => task.date === selected).sort((a, b) => a.time.localeCompare(b.time)))
   const suggestionGroups = Array.from(new Set(dayTasks.map(task => task.account.trim()).filter(Boolean))).map(accountName => ({ accountName, notes: notes.filter(note => !note.done && note.account.toLowerCase() === accountName.toLowerCase()) })).filter(group => group.notes.length > 0)
   const accountOptions = Array.from(new Set(accounts.concat(tasks.map(task => task.account), notes.map(note => note.account)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
   // Como un cuaderno: arriba todas las hechas (de todas las cuentas) en el orden en que se marcaron,
@@ -583,14 +584,14 @@ function Planner({ session }: { session: Session }) {
   }, [actionTask])
   const renderDateCard = (date: Date) => {
     const key = dateKey(date)
-    const dateTasks = tasks.filter(task => task.date === key).sort((a, b) => a.time.localeCompare(b.time))
+    const dateTasks = billingStarsFor(key).concat(tasks.filter(task => task.date === key).sort((a, b) => a.time.localeCompare(b.time)))
     const weekend = date.getDay() === 0 || date.getDay() === 6
     const dropTarget = drag && drag.overKey === key && drag.task.date !== key
     const classes = 'day-cell' + (key === today ? ' is-today' : '') + (key === selected ? ' selected' : '') + (weekend ? ' weekend' : '') + (dropTarget ? ' drop-target' : '')
     const label = capitalize(longDate.format(date)) + (dateTasks.length ? ', ' + dateTasks.length + (dateTasks.length === 1 ? ' tarea' : ' tareas') : '')
     return <button key={key} className={classes} data-date={key} onClick={() => openDay(key)} aria-label={label}>
       <span className="day-card-head"><span className="day-number">{date.getDate()}</span><span className="day-weekday">{capitalize(weekdayShort.format(date).replace('.', ''))}</span><span className="day-add" aria-hidden="true"><Icon name="plus" size={22} /></span></span>
-      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + (task.time ? task.group : 'all-day') + (task.done ? ' done' : '') + (drag?.task.id === task.id ? ' drag-source' : '')} title="Arrastra para mover a otro día" {...pressProps(task)}><span className={'chip-time' + (task.time ? '' : ' all-day')}>{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
+      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task ' + (isBillingStar(task) ? 'all-day billing' : 'pressable ' + (task.time ? task.group : 'all-day')) + (task.done ? ' done' : '') + (drag?.task.id === task.id ? ' drag-source' : '')} {...(isBillingStar(task) ? { title: 'Cobro mensual de mantenimiento' } : { title: 'Arrastra para mover a otro día', ...pressProps(task) })}><span className={'chip-time' + (task.time ? '' : ' all-day')}>{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
     </button>
   }
   const closeModal = () => setModal((modal === 'task' || modal === 'move') && backToDay ? 'day' : null)
@@ -697,7 +698,7 @@ function Planner({ session }: { session: Session }) {
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDayAdding(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar</button></div>
       </form> : <>
         <div className="day-card-tasks">
-          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task pressable ' + (task.time ? task.group : 'all-day') + (task.done ? ' done' : '')} {...pressProps(task)} onClick={() => openTask(task, true)} aria-label={timeText(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
+          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => isBillingStar(task) ? <li key={task.id}><div className="day-card-task all-day billing" title="Cobro mensual de mantenimiento (Teso)"><i className="dot" aria-hidden="true" /><span className="day-card-time all-day">{formatTime(task.time)}</span><span className="day-card-title">{task.title}</span></div></li> : <li key={task.id}><button className={'day-card-task pressable ' + (task.time ? task.group : 'all-day') + (task.done ? ' done' : '')} {...pressProps(task)} onClick={() => openTask(task, true)} aria-label={timeText(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
             <i className="dot" aria-hidden="true" /><span className={'day-card-time' + (task.time ? '' : ' all-day')} title={task.time ? undefined : 'Todo el día'}>{formatTime(task.time)}</span><span className="day-card-title">{task.title}{task.account && <span className="day-card-account"> - {task.account}</span>}</span>
           </button></li>)}</ul> : <p className="day-card-empty">Sin tareas para este día.<br /><button className="text-button" onClick={startDayTask}><Icon name="plus" size={18} />Agregar tarea</button></p>}
         </div>

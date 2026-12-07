@@ -499,3 +499,4 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .type-switch button.opt-star { --opt: var(--cat-star); --opt-bg: var(--cat-star-bg); font-size: 18px; }
 .type-switch button.active { background: var(--opt); color: #fff; font-weight: var(--weight-semibold); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
 .type-switch button.active.opt-star { color: var(--color-label); }
+.day-card-task.billing, .calendar-task.billing { cursor: default; }
