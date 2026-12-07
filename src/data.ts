@@ -2,21 +2,33 @@ import { supabase } from './supabase'
 
 export type Group = 'account' | 'office' | 'personal'
 export type Task = { id: string; title: string; date: string; time: string; group: Group; account: string; done: boolean }
-export type Note = { id: string; title: string; account: string; created: string; group: Group; done?: boolean }
+export type Note = { id: string; title: string; account: string; created: string; group: Group; done?: boolean; doneAt?: string | null }
 
 // Filas tal como están en la base de datos ("group" es palabra reservada en SQL: se guarda como kind).
 type TaskRow = { id: string; title: string; date: string; time: string; kind: Group; account: string; done: boolean }
-type NoteRow = { id: string; title: string; account: string; created: string; kind: Group; done: boolean }
+type NoteRow = { id: string; title: string; account: string; created: string; kind: Group; done: boolean; done_at?: string | null }
 
 const toTask = (row: TaskRow): Task => ({ id: row.id, title: row.title, date: row.date, time: row.time, group: row.kind, account: row.account, done: row.done })
 const fromTask = (task: Task): TaskRow => ({ id: task.id, title: task.title, date: task.date, time: task.time, kind: task.group, account: task.account, done: task.done })
-const toNote = (row: NoteRow): Note => ({ id: row.id, title: row.title, account: row.account, created: row.created, group: row.kind, done: row.done })
-const fromNote = (note: Note): NoteRow => ({ id: note.id, title: note.title, account: note.account, created: note.created, kind: note.group, done: Boolean(note.done) })
+const toNote = (row: NoteRow): Note => ({ id: row.id, title: row.title, account: row.account, created: row.created, group: row.kind, done: row.done, doneAt: row.done_at ?? null })
+// done_at (cuándo se marcó hecha) es opcional: si la columna aún no existe en la base, la app sigue funcionando sin ella.
+let notesHaveDoneAt = true
+const fromNote = (note: Note): NoteRow => {
+  const row: NoteRow = { id: note.id, title: note.title, account: note.account, created: note.created, kind: note.group, done: Boolean(note.done) }
+  if (notesHaveDoneAt) row.done_at = note.done ? note.doneAt ?? null : null
+  return row
+}
+async function loadNotes() {
+  const withDoneAt = await supabase.from('notes').select('id,title,account,created,kind,done,done_at').order('created_at')
+  if (!withDoneAt.error || !withDoneAt.error.message.includes('done_at')) return withDoneAt
+  notesHaveDoneAt = false
+  return supabase.from('notes').select('id,title,account,created,kind,done').order('created_at')
+}
 
 export async function loadAll() {
   const [tasks, notes, accounts] = await Promise.all([
     supabase.from('tasks').select('id,title,date,time,kind,account,done').order('date').order('time'),
-    supabase.from('notes').select('id,title,account,created,kind,done').order('created_at'),
+    loadNotes(),
     supabase.from('accounts').select('name').order('name'),
   ])
   const error = tasks.error || notes.error || accounts.error

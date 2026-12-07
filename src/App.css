@@ -163,6 +163,7 @@
 .notebook-task { display: flex; align-items: center; gap: var(--space-1); min-height: var(--tap); }
 .notebook-task-title { flex: 1; min-width: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
 .notebook-task.completed .notebook-task-title { color: var(--color-label-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.notebook-task.last-done { border-bottom: 1px dashed var(--color-label-3); margin-bottom: var(--space-1); }
 .note-actions { display: flex; align-items: center; flex: none; }
 .note-action {
   position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-pill);
