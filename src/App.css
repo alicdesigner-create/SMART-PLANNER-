@@ -295,10 +295,21 @@
 .pad-key.add { grid-column: span 2; background: var(--color-accent); color: var(--color-on-accent); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .pad-key.add:disabled { opacity: 0.4; }
 .pad-done { min-height: 40px; font-size: var(--text-md); font-weight: var(--weight-semibold); }
-.floor-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); border-left: 4px solid var(--cat-account); }
+.floor-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); border-left: 4px solid var(--floor); }
+/* Un color por tipo de piso (nunca rojo). */
+.measure-sheet { --floor: #0f9fa8; --floor-bg: rgba(15, 159, 168, 0.1); }
+.floor-carpet { --floor: #007aff; --floor-bg: rgba(0, 122, 255, 0.09); }
+.floor-vct { --floor: #2f9e57; --floor-bg: rgba(47, 158, 87, 0.11); }
+.floor-tile { --floor: #8e5bd6; --floor-bg: rgba(142, 91, 214, 0.11); }
+.floor-concrete { --floor: #d98a00; --floor-bg: rgba(245, 160, 0, 0.13); }
+.measure-sheet > .measure-section { border-left: 4px solid var(--floor); }
+.measure-sheet .measure-section header b, .measure-sheet .measure-section header strong { color: var(--floor); }
+.measure-sheet .measure-chip { background: var(--floor-bg); }
+.measure-sheet .more-floor { color: var(--floor); }
+.measure-sheet .measure-add .pill-button { background: var(--floor); }
 .floor-label { flex: 1; min-width: 0; }
 .paper .floor-area { width: 100%; min-height: 28px; padding: 0; font-size: 16px; color: var(--color-label); border-bottom: 1px dashed var(--color-label-3); }
-.floor-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--cat-account-bg); color: var(--cat-account); }
+.floor-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--floor-bg); color: var(--floor); }
 .floor-total span { font-weight: var(--weight-semibold); }
 .floor-total strong { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
 .more-floor { justify-self: start; min-height: 36px; margin: -6px 0 -6px -6px; font-size: var(--text-sm); }
