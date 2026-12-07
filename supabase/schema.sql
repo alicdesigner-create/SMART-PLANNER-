@@ -54,3 +54,25 @@ alter publication supabase_realtime add table public.tasks, public.notes, public
 
 -- Cuaderno: fecha y hora en que se marcó hecho un pendiente (ordena las hechas arriba en el orden en que se marcaron).
 alter table public.notes add column if not exists done_at timestamptz;
+
+-- Cuaderno de páginas: hojas libres con título, fecha y cuenta opcional.
+-- type/data permiten tipos de página futuros (medidas de pisos, mapa, calculadora) sin nueva migración.
+create table if not exists public.notebook_pages (
+  id text primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title text not null default '',
+  date date not null default current_date,
+  account text not null default '',
+  type text not null default 'notes',
+  body text not null default '',
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists notebook_pages_user_date_idx on public.notebook_pages (user_id, date desc);
+alter table public.notebook_pages enable row level security;
+create policy "notebook_pages: dueño" on public.notebook_pages for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+revoke all on public.notebook_pages from anon;
+grant select, insert, update, delete on public.notebook_pages to authenticated;
+alter publication supabase_realtime add table public.notebook_pages;

@@ -4,6 +4,7 @@ import { Icon } from './icons'
 import { supabase, supabaseConfigured } from './supabase'
 import { billingStarsFor, isBillingStar } from './billing'
 import { addAccountRow, loadAll, syncNotes, syncTasks, type Group, type Note, type Task } from './data'
+import { PagesNotebook } from './Pages'
 import './App.css'
 
 type WheelColumnProps = { label: string; values: string[]; value: string; onChange: (next: string) => void }
@@ -258,7 +259,7 @@ function Planner({ session }: { session: Session }) {
     pendingSaves.current++
     return promise.catch(() => setSyncError('No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.')).finally(() => { pendingSaves.current-- })
   }
-  const [view, setView] = useState<'calendar' | 'notebook'>('calendar')
+  const [view, setView] = useState<'calendar' | 'notebook' | 'pages'>('calendar')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | 'move' | null>(null)
   const [editId, setEditId] = useState('')
@@ -413,7 +414,7 @@ function Planner({ session }: { session: Session }) {
   const toggleNote = (note: Note) => saveNotes(notes.map(item => item.id === note.id ? { ...item, done: !item.done, doneAt: item.done ? null : new Date().toISOString() } : item))
   const removeNote = (note: Note) => saveNotes(notes.filter(item => item.id !== note.id))
   const openNote = (note?: Note) => { setBackToDay(false); setEditId(note ? note.id : ''); setTitle(note ? note.title : ''); setAccount(note ? note.account : ''); setModal('note') }
-  const deleteNote = (note: Note) => { if (window.confirm('¿Eliminar “' + note.title + '” del cuaderno? Esta acción no se puede deshacer.')) removeNote(note) }
+  const deleteNote = (note: Note) => { if (window.confirm('¿Eliminar “' + note.title + '” de tus notas? Esta acción no se puede deshacer.')) removeNote(note) }
   // Follow-up: pasa la tarea al calendario como "Follow-up: …" y la quita del cuaderno.
   const FOLLOW_UP = 'Follow-up: '
   const followUpNote = (note: Note) => {
@@ -624,13 +625,13 @@ function Planner({ session }: { session: Session }) {
       <button className="note-action danger" onClick={() => deleteNote(note)} aria-label={'Eliminar: ' + note.title} title="Eliminar"><Icon name="trash" size={19} /></button>
     </span>
   </article>)}</div></div>
-  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? followUp ? 'Follow-up' : 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
+  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? followUp ? 'Follow-up' : 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar a notas'
 
   return <main className={'app-shell view-' + view}>
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark"><Icon name="calendar" size={18} /></span><span>Smart Planner</span></a>
       <div className="topbar-actions">
-        <Segmented label="Vista" className="view-switch" value={view} onChange={setView} options={[['calendar', 'Calendario'], ['notebook', <>Cuaderno{notes.length > 0 && <b className="badge">{notes.length}</b>}</>]]} />
+        <Segmented label="Vista" className="view-switch" value={view} onChange={setView} options={[['calendar', 'Calendario'], ['notebook', <>Notas{notes.length > 0 && <b className="badge">{notes.length}</b>}</>], ['pages', 'Cuaderno']]} />
         <button className="icon-button account-button" onClick={() => { void supabase.auth.signOut() }} aria-label="Cerrar sesión" title={'Cerrar sesión (' + (session.user.user_metadata.user_name || session.user.email || 'GitHub') + ')'}>
           {session.user.user_metadata.avatar_url ? <img src={session.user.user_metadata.avatar_url} alt="" /> : <Icon name="logout" />}
         </button>
@@ -657,14 +658,14 @@ function Planner({ session }: { session: Session }) {
             </section>)}
           </div>
           <div className="calendar-legend"><span><i className="dot account" />Cuenta / edificio</span><span><i className="dot office" />Trabajo KG</span><span><i className="dot personal" />Personal</span><span>{ALL_DAY_MARK} Todo el día</span><span><i className="dot weekend-dot" />Fin de semana</span></div>
-        </section> : <>
-          <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
+        </section> : view === 'pages' ? <PagesNotebook accounts={accountOptions} userId={session.user.id} /> : <>
+          <div className="page-heading"><h1>Notas</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
           <section className="notebook-board">
             <div className="notebook-board-heading"><span>Cuenta</span><span>Tarea</span></div>
             {doneRows.map(([accountName, items]) => renderNoteRow(accountName, items))}
             <div ref={pendingStartRef} className={'notebook-pending-start' + (doneRows.length ? ' after-done' : '')} />
             {pendingRows.map(([accountName, items]) => renderNoteRow(accountName, items))}
-            {!notes.length && <div className="empty-notebook">No tienes tareas en el cuaderno.</div>}
+            {!notes.length && <div className="empty-notebook">No tienes tareas en tus notas.</div>}
           </section>
         </>}
       </section>
@@ -763,7 +764,7 @@ function LoginScreen({ error }: { error?: string }) {
     <section className="login-card">
       <span className="brand-mark login-mark"><Icon name="calendar" size={30} /></span>
       <h1>Smart Planner</h1>
-      <p>Tu calendario de trabajo y cuaderno de pendientes, sincronizado en todos tus dispositivos.</p>
+      <p>Tu calendario de trabajo, notas de pendientes y cuaderno, sincronizado en todos tus dispositivos.</p>
       <button className="github-button" onClick={signIn} disabled={busy || !supabaseConfigured}><Icon name="github" size={20} />{busy ? 'Abriendo GitHub…' : 'Continuar con GitHub'}</button>
       {!supabaseConfigured && <p className="login-note">Falta configurar Supabase (.env.local).</p>}
       {message && <p className="login-note error" role="alert">{message}</p>}
