@@ -119,7 +119,38 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
     {error && <p className="measure-error">Escribe solo números (puedes usar +, x o ÷).</p>}
   </section>
 }
-export function MeasureSheet({ data, onChange }: { data: Record<string, unknown>; onChange: (data: Record<string, unknown>) => void }) {
+// Resumen en texto para pegar en una cotización: por tipo de piso, sus áreas con nombre y ft², y el total.
+export function measureSummary(data: Record<string, unknown>, heading: { title: string; account: string; date: string }) {
+  const measures = readMeasures(data)
+  const custom = readCustom(data)
+  const areas = (data.areas || {}) as Record<string, string>
+  const lines: string[] = []
+  if (heading.title.trim()) lines.push(heading.title.trim())
+  if (heading.account.trim() && heading.account.trim() !== heading.title.trim()) lines.push('Cuenta: ' + heading.account.trim())
+  if (heading.date) lines.push('Fecha: ' + heading.date)
+  if (lines.length) lines.push('')
+  const groups = floorSections.map(section => ({ label: section.label, parts: [{ name: (areas[section.key] || '').trim(), sum: total(measures[section.key]) }, ...custom.filter(item => item.kind === section.key).map(item => ({ name: item.name.trim(), sum: total(item.values) }))] }))
+    .concat(custom.filter(item => item.kind === 'other').map(item => ({ label: item.name.trim() || 'Otro', parts: [{ name: '', sum: total(item.values) }] })))
+  for (const group of groups) {
+    const parts = group.parts.filter(part => part.sum > 0)
+    if (!parts.length) continue
+    const sum = parts.reduce((all, part) => all + part.sum, 0)
+    if (parts.length === 1 && !parts[0].name) { lines.push(group.label + ': ' + formatNumber(sum) + ' ft²'); continue }
+    lines.push(group.label + ': ' + formatNumber(sum) + ' ft²')
+    parts.forEach((part, index) => lines.push('  • ' + (part.name || 'Área ' + (index + 1)) + ': ' + formatNumber(part.sum) + ' ft²'))
+  }
+  lines.push('', 'Total: ' + formatNumber(measuresTotal(data)) + ' ft²')
+  return lines.join('\n')
+}
+function MeasureSummary({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000) }) }
+  return <section className="measure-summary" aria-label="Resumen para cotización">
+    <header><b>Resumen para cotización</b><button type="button" className="pill-button" onClick={copy}>{copied ? <><Icon name="check" size={16} />Copiado</> : 'Copiar'}</button></header>
+    <pre>{text}</pre>
+  </section>
+}
+export function MeasureSheet({ data, onChange, heading }: { data: Record<string, unknown>; onChange: (data: Record<string, unknown>) => void; heading: { title: string; account: string; date: string } }) {
   const measures = readMeasures(data)
   const custom = readCustom(data)
   const set = (key: string, next: number[]) => onChange({ ...data, measures: { ...measures, [key]: next } })
@@ -138,6 +169,7 @@ export function MeasureSheet({ data, onChange }: { data: Record<string, unknown>
     {custom.filter(item => item.kind === 'other').map(item => <MeasureSection key={item.id} label={item.name || 'Otro'} name={item.name} values={item.values} onChange={values => changeCustom(item.id, { values })} onRename={name => changeCustom(item.id, { name })} onRemove={() => removeCustom(item, item.name || 'Otro')} />)}
     <button type="button" className="add-floor" onClick={() => newFloor('other')}><Icon name="plus" size={16} />Otro tipo de piso</button>
     <div className="measure-total"><span>Total</span><strong>{formatNumber(measuresTotal(data))} ft²</strong></div>
+    {measuresTotal(data) > 0 && <MeasureSummary text={measureSummary(data, heading)} />}
   </div>
 }
 

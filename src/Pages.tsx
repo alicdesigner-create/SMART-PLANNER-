@@ -171,7 +171,7 @@ function PageEditor({ page, accounts, saveState, onChange, onBack, onDelete }: {
         <label><span>Cuenta</span><input list="page-accounts" value={page.account} onChange={event => onChange({ account: event.target.value })} placeholder="Opcional" autoComplete="off" /></label>
         <datalist id="page-accounts">{accounts.map(account => <option key={account} value={account} />)}</datalist>
       </div>
-      {page.type === 'measure' && <MeasureSheet data={page.data} onChange={data => onChange({ data })} />}
+      {page.type === 'measure' && <MeasureSheet data={page.data} onChange={data => onChange({ data })} heading={{ title: page.title, account: page.account, date: formatDate(page.date) }} />}
       {page.type === 'map' && <MapSheet pageId={page.id} image={typeof page.data.image === 'string' ? page.data.image : ''} onChange={image => onChange({ data: { ...page.data, image } })} />}
       <textarea ref={bodyRef} className={'paper-body' + (page.type === 'notes' ? '' : ' extra')} value={page.body} onChange={event => onChange({ body: event.target.value })} placeholder={page.type === 'notes' ? 'Escribe tus apuntes aquí…' : 'Notas…'} aria-label="Apuntes" spellCheck />
     </article>
