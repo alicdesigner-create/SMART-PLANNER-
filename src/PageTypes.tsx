@@ -166,7 +166,7 @@ export function MeasureSheet({ data, onChange, heading }: { data: Record<string,
   // Nombre de área de la sección principal de cada tipo (ej. Alfombra · Lobby).
   const areas = (data.areas || {}) as Record<string, string>
   return <div className="measure-sheet">
-    {floorSections.map(section => <div className="floor-group" key={section.key}>
+    {floorSections.map(section => <div className={'floor-group floor-' + section.key} key={section.key}>
       <MeasureSection label={section.label} hint={section.hint} values={measures[section.key]} onChange={next => set(section.key, next)} area={areas[section.key]} onArea={value => onChange({ ...data, areas: { ...areas, [section.key]: value } })} />
       {custom.filter(item => item.kind === section.key).map(item => <MeasureSection key={item.id} label={section.label} area={item.name} onArea={name => changeCustom(item.id, { name })} values={item.values} onChange={values => changeCustom(item.id, { values })} onRemove={() => removeCustom(item, section.label + (item.name ? ' · ' + item.name : ''))} />)}
       <button type="button" className="text-button more-floor" onClick={() => newFloor(section.key)}><Icon name="plus" size={16} />More {section.key === 'vct' ? 'VCT' : section.label.toLowerCase()}</button>
