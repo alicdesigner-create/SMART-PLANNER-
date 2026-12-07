@@ -162,7 +162,7 @@ function TimeField({ value, onChange, conflicts = [] }: { value: string; onChang
 const groupOptions: [Group, string][] = [['account', 'Cuenta'], ['office', 'Trabajo KG'], ['personal', 'Personal']]
 function Segmented<T extends string>({ label, value, options, onChange, className = '' }: { label: string; value: T; options: [T, React.ReactNode][]; onChange: (next: T) => void; className?: string }) {
   return <div className={'segmented ' + className} role="radiogroup" aria-label={label}>
-    {options.map(([key, text]) => <button type="button" role="radio" aria-checked={value === key} key={key} className={value === key ? 'active' : ''} onClick={() => onChange(key)}>{text}</button>)}
+    {options.map(([key, text]) => <button type="button" role="radio" aria-checked={value === key} key={key} className={'opt-' + key + (value === key ? ' active' : '')} onClick={() => onChange(key)}>{text}</button>)}
   </div>
 }
 // Tipo con cuarta opción ⭐ = evento de todo el día: sin hora ni cuenta (se guarda con hora vacía).
@@ -662,8 +662,8 @@ function Planner({ session }: { session: Session }) {
       </>}
       {modal === 'day' ? dayAdding ? <form className="sheet-form" onSubmit={submitDayTask}>
         <div className="form-card">
-          <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
           <GroupField value={dayGroup} onChange={setDayGroup} time={dayTime} onTimeChange={setDayTime} />
+          <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
           {dayTime && dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
           {dayTime && <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />}
         </div>
@@ -698,8 +698,8 @@ function Planner({ session }: { session: Session }) {
             <AccountPicker id="note-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'note')} required />
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="¿Qué necesitas recordar?" required /></label>
           </> : <>
-            <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
             <GroupField value={group} onChange={setGroup} time={time} onTimeChange={setTime} />
+            <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
             {time && group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
             <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
             {time && <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />}
