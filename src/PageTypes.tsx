@@ -81,6 +81,16 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
   const [touch] = useState(touchScreen)
   const [padOpen, setPadOpen] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  const card = useRef<HTMLElement>(null)
+  // Deja la tarjeta que se está editando justo encima del teclado (desplazamiento del programa: no cierra el teclado).
+  const alignAbovePad = () => window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+    const pad = document.querySelector<HTMLElement>('.measure-pad')
+    const box = card.current?.getBoundingClientRect()
+    if (!pad || !box) return
+    const room = window.innerHeight - pad.offsetHeight - 8
+    const offset = box.height <= room - 60 ? box.bottom - room : box.top - 60
+    if (Math.abs(offset) > 2) window.scrollBy({ top: offset, behavior: 'smooth' })
+  }))
   // Con el teclado abierto se deja espacio al final de la página (no dentro de la tarjeta) para poder desplazarse.
   useEffect(() => {
     if (!padOpen) return
@@ -115,15 +125,16 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
     if (numbers.some(value => value === null || value < 0)) { setError(true); return }
     onChange(values.concat(numbers as number[]))
     setInput(''); setError(false)
+    if (padOpen) alignAbovePad()
   }
-  return <section className="measure-section">
+  return <section ref={card} className={'measure-section' + (padOpen ? ' editing' : '')}>
     <header>{onRename ? <div className="custom-floor-name"><input value={name} onChange={event => onRename(event.target.value)} placeholder="Floor type (e.g. Wood)" aria-label="Floor type name" /></div> : <div className="floor-label"><b>{label}</b>{onArea && <input className="floor-area" value={area || ''} onChange={event => onArea(event.target.value)} placeholder="Area (e.g. Lobby, floor 2)" aria-label={'Area for ' + label} />}{hint && <span>{hint}</span>}</div>}<strong>{formatNumber(total(values))} ft²</strong>{onRemove && <button type="button" className="note-action danger" onClick={onRemove} aria-label={'Remove ' + (name || 'other floor type')}><Icon name="trash" size={16} /></button>}</header>
     {values.length > 0 && <div className="measure-chips">{values.map((value, index) => <span className="measure-chip" key={index}>
       {index > 0 && <i aria-hidden="true">+</i>}{formatNumber(value)}
       <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Remove ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
     </span>)}</div>}
     <form className="measure-add" onSubmit={event => { event.preventDefault(); add() }}>
-      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) { setPadOpen(true); window.setTimeout(() => field.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) } }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (e.g. 100 + 58)" aria-label={'Add measurement for ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
+      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) { setPadOpen(true); alignAbovePad() } }} onClick={() => { if (touch) { setPadOpen(true); alignAbovePad() } }} placeholder="ft² (e.g. 100 + 58)" aria-label={'Add measurement for ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
       <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Add</button>
     </form>
     {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (tap Add to include it)</p>}
