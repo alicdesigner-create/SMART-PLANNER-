@@ -301,6 +301,19 @@ function Planner({ session }: { session: Session }) {
     const offset = section.getBoundingClientRect().top - container.getBoundingClientRect().top
     container.scrollTo({ top: container.scrollTop + offset, behavior: 'smooth' })
   }
+  // Centra un día en pantalla, sin pasar del inicio de su mes (para que el encabezado no cambie de mes).
+  const scrollToDay = (key: string) => {
+    const container = calendarScrollRef.current
+    const target = new Date(key + 'T12:00:00')
+    const section = monthSectionsRef.current[monthToken(new Date(target.getFullYear(), target.getMonth(), 1))]
+    const cell = section?.querySelector<HTMLElement>(`[data-date="${key}"]`)
+    if (!container || !section || !cell) { scrollToMonth(new Date(target.getFullYear(), target.getMonth(), 1)); return }
+    const box = container.getBoundingClientRect()
+    const cellBox = cell.getBoundingClientRect()
+    const centerOffset = cellBox.top + cellBox.height / 2 - (box.top + container.clientHeight / 2)
+    const sectionOffset = section.getBoundingClientRect().top - box.top
+    container.scrollTo({ top: container.scrollTop + Math.max(centerOffset, sectionOffset), behavior: 'smooth' })
+  }
   const handleCalendarScroll = () => {
     const container = calendarScrollRef.current
     if (!container) return
@@ -312,7 +325,7 @@ function Planner({ session }: { session: Session }) {
   }
   useEffect(() => {
     if (view !== 'calendar') return
-    const frame = window.requestAnimationFrame(() => scrollToMonth(month))
+    const frame = window.requestAnimationFrame(() => monthToken(month) === today.slice(0, 7) + '-01' ? scrollToDay(today) : scrollToMonth(month))
     return () => window.cancelAnimationFrame(frame)
   }, [view])
   const pendingStartRef = useRef<HTMLDivElement | null>(null)
@@ -631,7 +644,7 @@ function Planner({ session }: { session: Session }) {
           <div className="calendar-toolbar">
             <h1>{monthLabel}</h1>
             <div className="month-controls">
-              <button className="text-button" onClick={() => { const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1); setMonth(current); setSelected(today); scrollToMonth(current) }}>Hoy</button>
+              <button className="text-button" onClick={() => { const current = new Date(new Date().getFullYear(), new Date().getMonth(), 1); setMonth(current); setSelected(today); scrollToDay(today) }}>Hoy</button>
               <button className="icon-button" onClick={() => changeMonth(-1)} aria-label="Mes anterior"><Icon name="chevron-left" /></button>
               <button className="icon-button" onClick={() => changeMonth(1)} aria-label="Mes siguiente"><Icon name="chevron-right" /></button>
             </div>
