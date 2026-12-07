@@ -192,6 +192,16 @@ function Planner({ session }: { session: Session }) {
   const [selected, setSelected] = useState(today)
   const [tasks, setTasks] = useState<Task[]>([])
   const [notes, setNotes] = useState<Note[]>([])
+  // En el teléfono, la hoja de edición sube por encima del teclado (si no, el teclado la tapa).
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const sync = () => document.documentElement.style.setProperty('--keyboard', Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px')
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    sync()
+    return () => { viewport.removeEventListener('resize', sync); viewport.removeEventListener('scroll', sync) }
+  }, [])
   const [accounts, setAccounts] = useState<string[]>(baseAccounts)
   const [loading, setLoading] = useState(true)
   const [syncError, setSyncError] = useState('')
@@ -737,8 +747,8 @@ function Planner({ session }: { session: Session }) {
       </form> : <form className="sheet-form" onSubmit={submit}>
         <div className="form-card">
           {modal === 'note' ? <>
+            <label className="form-row"><span className="field-label">Task</span><input autoFocus onFocus={event => { const end = event.target.value.length; event.target.setSelectionRange(end, end) }} value={title} onChange={event => setTitle(event.target.value)} placeholder="What do you need to remember?" required /></label>
             <AccountPicker id="note-account" label="Account or building" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'note')} required />
-            <label className="form-row"><span className="field-label">Task</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="What do you need to remember?" required /></label>
           </> : <>
             <label className="form-row"><span className="field-label">Task</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Type the task" required /></label>
             <GroupField value={group} onChange={setGroup} time={time} onTimeChange={setTime} />
