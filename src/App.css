@@ -198,6 +198,13 @@
 }
 .page-card:hover { box-shadow: var(--shadow-md); }
 .page-card:active { transform: scale(0.99); }
+.page-card-wrap { position: relative; display: grid; }
+.page-card-wrap .page-card { padding-right: 88px; }
+.page-card-actions { position: absolute; top: var(--space-2); right: var(--space-2); display: flex; gap: 2px; }
+.note-action.flag:hover, .note-action.flag.on { color: #f59e0b; }
+.note-action.flag.on { background: rgba(245, 158, 11, 0.14); }
+.note-action.flag.on .icon path { fill: currentColor; }
+.page-card-wrap.flagged .page-card { border-color: rgba(245, 158, 11, 0.55); box-shadow: inset 4px 0 0 #f59e0b, var(--shadow-sm); }
 .page-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .page-card-head b { font-size: var(--text-md); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .page-card-head span { flex: none; font-size: var(--text-xs); color: var(--color-label-2); }

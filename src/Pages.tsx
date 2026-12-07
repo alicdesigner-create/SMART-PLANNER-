@@ -15,7 +15,9 @@ const fromPage = (page: NotebookPage) => ({ id: page.id, title: page.title, date
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2))
 const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim() && !page.data.image && !hasMeasures(page.data)
 // Más reciente primero: por fecha de la página y, si coincide, por la última edición.
-const byRecent = (first: NotebookPage, second: NotebookPage) => second.date.localeCompare(first.date) || second.updatedAt.localeCompare(first.updatedAt)
+// Marcadas (bandera) primero; luego la más reciente.
+const isFlagged = (page: NotebookPage) => page.data.flagged === true
+const byRecent = (first: NotebookPage, second: NotebookPage) => Number(isFlagged(second)) - Number(isFlagged(first)) || second.date.localeCompare(first.date) || second.updatedAt.localeCompare(first.updatedAt)
 const dateLabel = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const formatDate = (key: string) => key ? dateLabel.format(new Date(key + 'T12:00:00')).replace(/\./g, '').replace(/^./, letter => letter.toLocaleUpperCase()) : ''
 
@@ -103,6 +105,14 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     setSaveState('idle')
     setOpenId(page.id)
   }
+  // La bandera se guarda en data.flagged (sin cambiar la fecha de edición, para no reordenar).
+  const toggleFlag = async (page: NotebookPage) => {
+    const next = { ...page, data: { ...page.data, flagged: !isFlagged(page) } }
+    setPages(current => current.map(item => item.id === page.id ? next : item))
+    const { error } = await supabase.from('notebook_pages').update({ data: next.data }).eq('id', page.id)
+    if (error) setLoadError('Could not save the flag. Check your connection and reload the page.')
+  }
+  const confirmRemove = (page: NotebookPage) => { if (isEmpty(page) || window.confirm('Delete the page “' + (page.title || 'Untitled') + '”? This cannot be undone.')) void removePage(page) }
   const removePage = async (page: NotebookPage) => {
     if (dirty.current?.id === page.id) { dirty.current = null; window.clearTimeout(saveTimer.current) }
     setPages(current => current.filter(item => item.id !== page.id))
@@ -121,7 +131,7 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
 
   const open = pages.find(page => page.id === openId)
   if (open) return <PageEditor page={open} accounts={accounts} saveState={saveState} onChange={changes => update(open.id, changes)} onBack={() => { void closePage() }}
-    onDelete={() => { if (isEmpty(open) || window.confirm('Delete the page “' + (open.title || 'Untitled') + '”? This cannot be undone.')) void removePage(open) }} />
+    onDelete={() => confirmRemove(open)} />
 
   const query = search.trim().toLowerCase()
   const visible = pages.filter(page => !query || [page.title, page.account, page.body, formatDate(page.date)].some(text => text.toLowerCase().includes(query))).sort(byRecent)
@@ -134,11 +144,16 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     {loadError && <p className="pages-error" role="alert">{loadError}</p>}
     <label className="pages-search"><span className="visually-hidden">Search pages</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title, account or text" /></label>
     <section className="pages-list" aria-label="Notebook pages">
-      {visible.map(page => <button className="page-card" key={page.id} onClick={() => { setSaveState('idle'); setOpenId(page.id) }}>
+      {visible.map(page => <div className={'page-card-wrap' + (isFlagged(page) ? ' flagged' : '')} key={page.id}><button className="page-card" onClick={() => { setSaveState('idle'); setOpenId(page.id) }}>
         <span className="page-card-head"><b><span aria-hidden="true">{typeInfo(page.type).mark} </span>{page.title || 'Untitled'}</b><span>{formatDate(page.date)}</span></span>
         {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(page.data))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Map</span>}</span>}
         {page.body.trim() && <span className="page-card-snippet">{page.body.trim()}</span>}
-      </button>)}
+      </button>
+        <div className="page-card-actions">
+          <button className={'note-action flag' + (isFlagged(page) ? ' on' : '')} onClick={() => { void toggleFlag(page) }} aria-pressed={isFlagged(page)} aria-label={isFlagged(page) ? 'Remove flag' : 'Flag as important'} title={isFlagged(page) ? 'Remove flag' : 'Flag as important'}><Icon name="flag" size={18} /></button>
+          <button className="note-action danger" onClick={() => confirmRemove(page)} aria-label="Delete page" title="Delete page"><Icon name="trash" size={18} /></button>
+        </div>
+      </div>)}
       {!loading && !visible.length && <div className="empty-notebook">{query ? 'No pages match your search.' : 'You have no pages yet. Tap “New page” to start.'}</div>}
     </section>
   </>
