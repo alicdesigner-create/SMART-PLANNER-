@@ -35,7 +35,10 @@ function makeTime(hour: string, minute: string, period: string) {
   const h24 = h12 + (period === 'PM' ? 12 : 0)
   return pad(h24) + ':' + minute
 }
+// Hora vacía ('') = evento de todo el día: se muestra con estrella y va primero en el día.
+const ALL_DAY_MARK = '⭐'
 function formatTime(value: string) {
+  if (!value) return ALL_DAY_MARK
   const parts = timeParts(value)
   return parts.hour + ':' + parts.minute + ' ' + parts.period
 }
@@ -148,6 +151,7 @@ function TimeWheelPicker({ value, onChange, label = 'Hora' }: { value: string; o
 function ConflictNote({ conflicts, time }: { conflicts: Task[]; time: string }) {
   return <div aria-live="polite">{conflicts.length > 0 && <p className="conflict-note" role="status"><Icon name="alert" size={18} /><span>Esta cita entra en conflicto con {conflicts.map((task, index) => <span key={task.id}>{index > 0 && (index === conflicts.length - 1 ? ' y ' : ', ')}<b>“{task.title}”</b></span>)} a las {formatTime(time)}.</span></p>}</div>
 }
+function timeText(value: string) { return value ? formatTime(value) : 'Todo el día' }
 function TimeField({ value, onChange, conflicts = [] }: { value: string; onChange: (next: string) => void; conflicts?: Task[] }) {
   return <div className="form-row time-row">
     <div className="row-head"><span className="field-label">Hora</span><span className="row-value">{formatTime(value)}</span></div>
@@ -161,8 +165,15 @@ function Segmented<T extends string>({ label, value, options, onChange, classNam
     {options.map(([key, text]) => <button type="button" role="radio" aria-checked={value === key} key={key} className={value === key ? 'active' : ''} onClick={() => onChange(key)}>{text}</button>)}
   </div>
 }
-function GroupField({ value, onChange }: { value: Group; onChange: (next: Group) => void }) {
-  return <div className="form-row"><span className="field-label">Tipo</span><Segmented label="Tipo" value={value} options={groupOptions} onChange={onChange} /></div>
+// Tipo con cuarta opción ⭐ = evento de todo el día: sin hora ni cuenta (se guarda con hora vacía).
+type EntryType = Group | 'star'
+const typeOptions: [EntryType, React.ReactNode][] = [...groupOptions, ['star', <span key="star" aria-label="Todo el día" title="Evento de todo el día (sin hora)">{ALL_DAY_MARK}</span>]]
+function GroupField({ value, onChange, time, onTimeChange }: { value: Group; onChange: (next: Group) => void; time: string; onTimeChange: (next: string) => void }) {
+  const pick = (next: EntryType) => {
+    if (next === 'star') { onChange('personal'); onTimeChange('') }
+    else { onChange(next); if (!time) onTimeChange('09:00') }
+  }
+  return <div className="form-row"><span className="field-label">Tipo</span><Segmented label="Tipo" className="type-switch" value={time ? value : 'star'} options={typeOptions} onChange={pick} /></div>
 }
 function AccountPicker({ id, label, value, onChange, accounts, onAdd, required = false }: { id: string; label: string; value: string; onChange: (value: string) => void; accounts: string[]; onAdd: () => void; required?: boolean }) {
   const exists = accounts.some(account => account.toLowerCase() === value.trim().toLowerCase())
@@ -344,8 +355,8 @@ function Planner({ session }: { session: Session }) {
   const submitDayTask = (event: FormEvent) => {
     event.preventDefault()
     if (!dayTitle.trim()) return
-    if (dayGroup === 'account') ensureAccount(dayAccount)
-    saveTasks(tasks.concat({ id: crypto.randomUUID(), title: dayTitle.trim(), date: selected, time: dayTime, group: dayGroup, account: dayGroup === 'account' ? dayAccount.trim() : '', done: false }))
+    if (dayTime && dayGroup === 'account') ensureAccount(dayAccount)
+    saveTasks(tasks.concat({ id: crypto.randomUUID(), title: dayTitle.trim(), date: selected, time: dayTime, group: dayGroup, account: dayTime && dayGroup === 'account' ? dayAccount.trim() : '', done: false }))
     setDayAdding(false) // vuelve a la lista del día para ver la tarea agregada
   }
   const startDayTask = () => {
@@ -355,8 +366,8 @@ function Planner({ session }: { session: Session }) {
     event.preventDefault()
     if (!title.trim()) return
     if (modal === 'task') {
-      if (group === 'account') ensureAccount(account)
-      const task: Task = { id: editId || crypto.randomUUID(), title: title.trim(), date: selected, time, group, account: group === 'account' ? account.trim() : '', done: tasks.find(item => item.id === editId)?.done || false }
+      if (time && group === 'account') ensureAccount(account)
+      const task: Task = { id: editId || crypto.randomUUID(), title: title.trim(), date: selected, time, group, account: time && group === 'account' ? account.trim() : '', done: tasks.find(item => item.id === editId)?.done || false }
       saveTasks(editId ? tasks.map(item => item.id === editId ? task : item) : tasks.concat(task))
       setMonth(new Date(selected + 'T12:00:00'))
       setModal(backToDay ? 'day' : null)
@@ -369,7 +380,8 @@ function Planner({ session }: { session: Session }) {
     }
   }
   // Tareas en la misma fecha y hora (excluye la que se está editando).
-  const conflictsAt = (date: string, at: string, excludeId = '') => tasks.filter(task => task.date === date && task.time === at && task.id !== excludeId)
+  // Los eventos de todo el día (sin hora) nunca chocan.
+  const conflictsAt = (date: string, at: string, excludeId = '') => at ? tasks.filter(task => task.date === date && task.time === at && task.id !== excludeId) : []
   const completeTask = (task: Task) => saveTasks(tasks.map(item => item.id === task.id ? { ...item, done: !item.done } : item))
   const toggleNote = (note: Note) => saveNotes(notes.map(item => item.id === note.id ? { ...item, done: !item.done } : item))
   const removeNote = (note: Note) => saveNotes(notes.filter(item => item.id !== note.id))
@@ -555,7 +567,7 @@ function Planner({ session }: { session: Session }) {
     const label = capitalize(longDate.format(date)) + (dateTasks.length ? ', ' + dateTasks.length + (dateTasks.length === 1 ? ' tarea' : ' tareas') : '')
     return <button key={key} className={classes} data-date={key} onClick={() => openDay(key)} aria-label={label}>
       <span className="day-card-head"><span className="day-number">{date.getDate()}</span><span className="day-weekday">{capitalize(weekdayShort.format(date).replace('.', ''))}</span><span className="day-add" aria-hidden="true"><Icon name="plus" size={22} /></span></span>
-      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + task.group + (task.done ? ' done' : '') + (drag?.task.id === task.id ? ' drag-source' : '')} title="Arrastra para mover a otro día" {...pressProps(task)}><span className="chip-time">{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
+      <span className="day-task-list">{dateTasks.slice(0, 2).map(task => <span key={task.id} className={'calendar-task pressable ' + (task.time ? task.group : 'all-day') + (task.done ? ' done' : '') + (drag?.task.id === task.id ? ' drag-source' : '')} title="Arrastra para mover a otro día" {...pressProps(task)}><span className={'chip-time' + (task.time ? '' : ' all-day')}>{formatTime(task.time)}</span>{task.title}</span>)}{dateTasks.length > 2 && <span className="more-tasks">+{dateTasks.length - 2} más</span>}</span>
     </button>
   }
   const closeModal = () => setModal((modal === 'task' || modal === 'move') && backToDay ? 'day' : null)
@@ -597,7 +609,7 @@ function Planner({ session }: { session: Session }) {
               <div className="calendar-grid">{datesInMonth(monthDate).map((date, index) => date ? renderDateCard(date) : <div className="empty-day" key={monthToken(monthDate) + '-blank-' + index} aria-hidden="true" />)}</div>
             </section>)}
           </div>
-          <div className="calendar-legend"><span><i className="dot account" />Cuenta / edificio</span><span><i className="dot office" />Trabajo KG</span><span><i className="dot personal" />Personal</span><span><i className="dot weekend-dot" />Fin de semana</span></div>
+          <div className="calendar-legend"><span><i className="dot account" />Cuenta / edificio</span><span><i className="dot office" />Trabajo KG</span><span><i className="dot personal" />Personal</span><span>{ALL_DAY_MARK} Todo el día</span><span><i className="dot weekend-dot" />Fin de semana</span></div>
         </section> : <>
           <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
           <section className="notebook-board">
@@ -624,12 +636,12 @@ function Planner({ session }: { session: Session }) {
       {ASSISTANT_ENABLED && <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimizar asistente' : 'Abrir asistente'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>}
     </div>
 
-    {drag && <div className={'drag-ghost calendar-task ' + drag.task.group} style={{ left: drag.x, top: drag.y }} aria-hidden="true"><span className="chip-time">{formatTime(drag.task.time)}</span>{drag.task.title}</div>}
+    {drag && <div className={'drag-ghost calendar-task ' + (drag.task.time ? drag.task.group : 'all-day')} style={{ left: drag.x, top: drag.y }} aria-hidden="true"><span className={'chip-time' + (drag.task.time ? '' : ' all-day')}>{formatTime(drag.task.time)}</span>{drag.task.title}</div>}
     {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button type="button" className="text-button" onClick={toast.undo}>Deshacer</button>}</div>}
     {actionTask && <div className="action-backdrop" onClick={() => { if (Date.now() - actionOpenedAt.current > 350) closeActions() }} onContextMenu={event => event.preventDefault()}>
       <section className="action-sheet" role="dialog" aria-modal="true" aria-label={'Acciones de ' + actionTask.title} onClick={event => event.stopPropagation()}>
         <div className="action-group">
-          <header className="action-title"><b>{actionTask.title}</b><span>{formatTime(actionTask.time)} · {capitalize(new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(actionTask.date + 'T12:00:00')).replace(/\./g, ''))}</span></header>
+          <header className="action-title"><b>{actionTask.title}</b><span>{timeText(actionTask.time)} · {capitalize(new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(actionTask.date + 'T12:00:00')).replace(/\./g, ''))}</span></header>
           <button className="action-button" onClick={actionModify}><Icon name="pencil" size={22} />Modificar</button>
           <button className="action-button" onClick={actionMove}><Icon name="calendar" size={22} />Mover a otra fecha</button>
           <button className="action-button danger" onClick={actionDelete}><Icon name="trash" size={22} />{confirmDelete ? 'Confirmar: eliminar' : 'Eliminar'}</button>
@@ -651,15 +663,15 @@ function Planner({ session }: { session: Session }) {
       {modal === 'day' ? dayAdding ? <form className="sheet-form" onSubmit={submitDayTask}>
         <div className="form-card">
           <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
-          <GroupField value={dayGroup} onChange={setDayGroup} />
-          {dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
-          <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />
+          <GroupField value={dayGroup} onChange={setDayGroup} time={dayTime} onTimeChange={setDayTime} />
+          {dayTime && dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
+          {dayTime && <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />}
         </div>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDayAdding(false)}>Cancelar</button><button className="primary-button" type="submit">Guardar</button></div>
       </form> : <>
         <div className="day-card-tasks">
-          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task pressable ' + task.group + (task.done ? ' done' : '')} {...pressProps(task)} onClick={() => openTask(task, true)} aria-label={formatTime(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
-            <i className="dot" aria-hidden="true" /><span className="day-card-time">{formatTime(task.time)}</span><span className="day-card-title">{task.title}{task.account && <span className="day-card-account"> - {task.account}</span>}</span>
+          {dayTasks.length > 0 ? <ul className="day-card-list">{dayTasks.map(task => <li key={task.id}><button className={'day-card-task pressable ' + (task.time ? task.group : 'all-day') + (task.done ? ' done' : '')} {...pressProps(task)} onClick={() => openTask(task, true)} aria-label={timeText(task.time) + ', ' + task.title + (task.account ? ', ' + task.account : '') + (task.done ? ', hecha' : '') + '. Editar'}>
+            <i className="dot" aria-hidden="true" /><span className={'day-card-time' + (task.time ? '' : ' all-day')} title={task.time ? undefined : 'Todo el día'}>{formatTime(task.time)}</span><span className="day-card-title">{task.title}{task.account && <span className="day-card-account"> - {task.account}</span>}</span>
           </button></li>)}</ul> : <p className="day-card-empty">Sin tareas para este día.<br /><button className="text-button" onClick={startDayTask}><Icon name="plus" size={18} />Agregar tarea</button></p>}
         </div>
         {suggestionGroups.length > 0 && <div className="day-card-hints">{suggestionGroups.map(({ accountName, notes: accountNotes }) => <div className="day-card-hint" key={accountName}>
@@ -670,7 +682,7 @@ function Planner({ session }: { session: Session }) {
         <p className="schedule-preview">{tasks.find(item => item.id === moveId)?.title}</p>
         <div className="form-card">
           <label className="form-row"><span className="field-label">Nueva fecha</span><input type="date" autoFocus value={moveDate} onChange={event => setMoveDate(event.target.value)} required /></label>
-          {(() => { const moving = tasks.find(item => item.id === moveId); return moving && <div className="form-row"><span className="field-label">Hora</span><span className="row-static">{formatTime(moving.time)}</span><ConflictNote conflicts={conflictsAt(moveDate, moving.time, moving.id)} time={moving.time} /></div> })()}
+          {(() => { const moving = tasks.find(item => item.id === moveId); return moving && <div className="form-row"><span className="field-label">Hora</span><span className="row-static">{timeText(moving.time)}</span><ConflictNote conflicts={conflictsAt(moveDate, moving.time, moving.id)} time={moving.time} /></div> })()}
         </div>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={closeModal}>Cancelar</button><button className="primary-button" type="submit">Mover</button></div>
       </form> : modal === 'schedule' ? <form className="sheet-form" onSubmit={confirmScheduleNote}>
@@ -687,10 +699,10 @@ function Planner({ session }: { session: Session }) {
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="¿Qué necesitas recordar?" required /></label>
           </> : <>
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
-            <GroupField value={group} onChange={setGroup} />
-            {group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
+            <GroupField value={group} onChange={setGroup} time={time} onTimeChange={setTime} />
+            {time && group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
             <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
-            <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />
+            {time && <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />}
           </>}
         </div>
         <div className="modal-actions">{editId && modal === 'task' && <button type="button" className="text-button danger" onClick={() => { saveTasks(tasks.filter(task => task.id !== editId)); setModal(backToDay ? 'day' : null) }}>Eliminar</button>}{editId && modal === 'task' && (() => { const current = tasks.find(task => task.id === editId); return current && <button type="button" className="text-button" onClick={() => completeTask(current)} aria-pressed={current.done}><Icon name="check" size={18} />{current.done ? 'Hecha' : 'Marcar hecha'}</button> })()}<button type="button" className="secondary-button" onClick={() => setModal(backToDay ? 'day' : null)}>Cancelar</button><button className="primary-button" type="submit">{editId ? 'Guardar cambios' : 'Guardar'}</button></div>

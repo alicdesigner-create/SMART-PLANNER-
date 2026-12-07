@@ -41,6 +41,8 @@
 
   /* Color — categorías de tareas (tonos suaves) */
   --cat-account: #007aff;
+  --cat-star: #f5b301;
+  --cat-star-bg: rgba(245, 179, 1, 0.14);
   --cat-account-bg: rgba(0, 122, 255, 0.09);
   --cat-office: #6e5bd6;
   --cat-office-bg: rgba(110, 91, 214, 0.1);

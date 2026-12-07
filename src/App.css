@@ -482,3 +482,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .toast .text-button { color: #64b5ff; min-height: 32px; font-weight: var(--weight-semibold); }
 .toast .text-button:hover { background: rgba(255, 255, 255, 0.1); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+/* Eventos de todo el día: la estrella se ve siempre, también en iPad y teléfono. */
+.chip-time.all-day { display: inline; }
+.calendar-task.all-day { border-left-color: var(--cat-star); background: var(--cat-star-bg); }
+.calendar-task.all-day::before { background: var(--cat-star); }
+.day-card-task.all-day .dot { background: var(--cat-star); }
