@@ -85,7 +85,19 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
   useEffect(() => {
     if (!padOpen) return
     document.body.classList.add('measure-pad-open')
-    return () => document.body.classList.remove('measure-pad-open')
+    // Si el usuario desplaza la página (con el dedo o la rueda), el teclado se oculta; lo escrito se conserva.
+    const close = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.measure-pad')) return
+      setPadOpen(false)
+      field.current?.blur()
+    }
+    document.addEventListener('touchmove', close, { passive: true })
+    document.addEventListener('wheel', close, { passive: true })
+    return () => {
+      document.body.classList.remove('measure-pad-open')
+      document.removeEventListener('touchmove', close)
+      document.removeEventListener('wheel', close)
+    }
   }, [padOpen])
   const pressKey = (key: string) => {
     setError(false)
