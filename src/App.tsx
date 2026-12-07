@@ -313,18 +313,29 @@ function Planner({ session }: { session: Session }) {
     const frame = window.requestAnimationFrame(() => scrollToMonth(month))
     return () => window.cancelAnimationFrame(frame)
   }, [view])
+  const pendingStartRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (view !== 'notebook') return
+    // Al abrir el cuaderno, empieza donde comienzan las pendientes.
+    const frame = window.requestAnimationFrame(() => { const start = pendingStartRef.current; if (start?.classList.contains('after-done')) start.scrollIntoView({ block: 'start' }) })
+    return () => window.cancelAnimationFrame(frame)
+  }, [view])
   const dayTasks = tasks.filter(task => task.date === selected).sort((a, b) => a.time.localeCompare(b.time))
   const suggestionGroups = Array.from(new Set(dayTasks.map(task => task.account.trim()).filter(Boolean))).map(accountName => ({ accountName, notes: notes.filter(note => !note.done && note.account.toLowerCase() === accountName.toLowerCase()) })).filter(group => group.notes.length > 0)
   const accountOptions = Array.from(new Set(accounts.concat(tasks.map(task => task.account), notes.map(note => note.account)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
-  const groupedNotes = notes.reduce<Record<string, Note[]>>((groups, note) => {
-    const label = note.account || (note.group === 'personal' ? 'Personal' : 'Trabajo general KG')
+  // Como un cuaderno: arriba todas las hechas (de todas las cuentas) en el orden en que se marcaron,
+  // la más reciente justo encima de las pendientes; abajo las pendientes por cuenta en su orden original.
+  const noteLabel = (note: Note) => note.account || (note.group === 'personal' ? 'Personal' : 'Trabajo general KG')
+  const groupNotes = (list: Note[]) => Object.entries(list.reduce<Record<string, Note[]>>((groups, note) => {
+    const label = noteLabel(note)
     groups[label] = groups[label] || []
     groups[label].push(note)
     return groups
-  }, {})
-  // Como un cuaderno: las hechas arriba en el orden en que se marcaron (la más reciente justo encima
-  // de las pendientes); las pendientes debajo en su orden original (sort estable).
-  for (const items of Object.values(groupedNotes)) items.sort((first, second) => first.done !== second.done ? (first.done ? -1 : 1) : first.done ? (first.doneAt || '').localeCompare(second.doneAt || '') : 0)
+  }, {}))
+  const doneNotes = notes.filter(note => note.done).sort((first, second) => (first.doneAt || '').localeCompare(second.doneAt || ''))
+  // Cuentas de las hechas ordenadas por su última marcada (la más reciente queda abajo, junto a las pendientes).
+  const doneRows = groupNotes(doneNotes).sort(([, first], [, second]) => (first[first.length - 1].doneAt || '').localeCompare(second[second.length - 1].doneAt || ''))
+  const pendingRows = groupNotes(notes.filter(note => !note.done))
   const saveTasks = (next: Task[]) => { reportSync(syncTasks(tasks, next)); setTasks(next) }
   const saveNotes = (next: Note[]) => { reportSync(syncNotes(notes, next)); setNotes(next) }
   const ensureAccount = (value: string) => {
@@ -578,6 +589,15 @@ function Planner({ session }: { session: Session }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [modal, backToDay])
+  const renderNoteRow = (accountName: string, items: Note[]) => <div className="notebook-row" key={(items[0].done ? 'done-' : 'todo-') + accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
+    <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
+    <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
+    <span className="note-actions">
+      {!note.done && <button className="note-action" onClick={() => scheduleNote(note)} aria-label={'Programar: ' + note.title} title="Programar"><Icon name="calendar" size={19} /></button>}
+      {!note.done && <button className="note-action" onClick={() => openNote(note)} aria-label={'Editar: ' + note.title} title="Editar"><Icon name="pencil" size={19} /></button>}
+      <button className="note-action danger" onClick={() => deleteNote(note)} aria-label={'Eliminar: ' + note.title} title="Eliminar"><Icon name="trash" size={19} /></button>
+    </span>
+  </article>)}</div></div>
   const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
 
   return <main className={'app-shell view-' + view}>
@@ -615,15 +635,9 @@ function Planner({ session }: { session: Session }) {
           <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
           <section className="notebook-board">
             <div className="notebook-board-heading"><span>Cuenta</span><span>Tarea</span></div>
-            {Object.entries(groupedNotes).map(([accountName, items]) => <div className="notebook-row" key={accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map((note, index) => <article className={(note.done ? 'notebook-task completed' : 'notebook-task') + (note.done && items[index + 1] && !items[index + 1].done ? ' last-done' : '')} key={note.id}>
-              <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
-              <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
-              <span className="note-actions">
-                {!note.done && <button className="note-action" onClick={() => scheduleNote(note)} aria-label={'Programar: ' + note.title} title="Programar"><Icon name="calendar" size={19} /></button>}
-                {!note.done && <button className="note-action" onClick={() => openNote(note)} aria-label={'Editar: ' + note.title} title="Editar"><Icon name="pencil" size={19} /></button>}
-                <button className="note-action danger" onClick={() => deleteNote(note)} aria-label={'Eliminar: ' + note.title} title="Eliminar"><Icon name="trash" size={19} /></button>
-              </span>
-            </article>)}</div></div>)}
+            {doneRows.map(([accountName, items]) => renderNoteRow(accountName, items))}
+            <div ref={pendingStartRef} className={'notebook-pending-start' + (doneRows.length ? ' after-done' : '')} />
+            {pendingRows.map(([accountName, items]) => renderNoteRow(accountName, items))}
             {!notes.length && <div className="empty-notebook">No tienes tareas en el cuaderno.</div>}
           </section>
         </>}
