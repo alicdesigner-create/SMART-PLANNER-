@@ -139,7 +139,7 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     <div className="page-heading"><h1>Notebook</h1><button className="pill-button" onClick={() => setChoosing(value => !value)} aria-expanded={choosing}><Icon name="plus" size={18} />New page</button></div>
     {choosing && <section className="type-chooser" aria-label="Page type">
       <p>What are you going to do?</p>
-      <div>{pageTypes.map(item => <button key={item.key} className="type-option" onClick={() => createPage(item.key)}><span aria-hidden="true">{item.mark}</span><b>{item.label}</b><small>{item.hint}</small></button>)}</div>
+      <div>{pageTypes.map(item => <button key={item.key} className={'type-option type-' + item.key} onClick={() => createPage(item.key)}><span className="type-icon" aria-hidden="true">{item.mark}</span><span className="type-text"><b>{item.label}</b><small>{item.hint}</small></span><span className="type-go" aria-hidden="true"><Icon name="chevron-right" size={18} /></span></button>)}</div>
     </section>}
     {loadError && <p className="pages-error" role="alert">{loadError}</p>}
     <label className="pages-search"><span className="visually-hidden">Search pages</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title, account or text" /></label>
