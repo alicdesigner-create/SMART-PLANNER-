@@ -282,6 +282,7 @@ function Planner({ session }: { session: Session }) {
   const [scheduleDate, setScheduleDate] = useState(selected)
   const [scheduleTime, setScheduleTime] = useState('09:00')
   const [schedulingNoteId, setSchedulingNoteId] = useState('')
+  const [followUp, setFollowUp] = useState(false)
   const calendarScrollRef = useRef<HTMLDivElement>(null)
   const monthSectionsRef = useRef<Record<string, HTMLElement | null>>({})
 
@@ -399,7 +400,18 @@ function Planner({ session }: { session: Session }) {
   const removeNote = (note: Note) => saveNotes(notes.filter(item => item.id !== note.id))
   const openNote = (note?: Note) => { setBackToDay(false); setEditId(note ? note.id : ''); setTitle(note ? note.title : ''); setAccount(note ? note.account : ''); setModal('note') }
   const deleteNote = (note: Note) => { if (window.confirm('¿Eliminar “' + note.title + '” del cuaderno? Esta acción no se puede deshacer.')) removeNote(note) }
+  // Follow-up: crea una cita en el calendario ligada a la tarea, que sigue en el cuaderno.
+  const FOLLOW_UP = 'Follow-up: '
+  const nextFollowUp = (note: Note) => tasks.filter(task => !task.done && task.date >= today && task.title === FOLLOW_UP + note.title && task.account === note.account).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
+  const followUpNote = (note: Note) => {
+    setFollowUp(true)
+    setSchedulingNoteId(note.id)
+    setScheduleDate(today)
+    setScheduleTime('09:00')
+    setModal('schedule')
+  }
   const scheduleNote = (note: Note) => {
+    setFollowUp(false)
     setSchedulingNoteId(note.id)
     setScheduleDate(selected)
     setScheduleTime('09:00')
@@ -409,8 +421,8 @@ function Planner({ session }: { session: Session }) {
     event.preventDefault()
     const note = notes.find(item => item.id === schedulingNoteId)
     if (!note || !scheduleDate) return
-    saveTasks(tasks.concat({ id: crypto.randomUUID(), title: note.title, date: scheduleDate, time: scheduleTime, group: note.group, account: note.account, done: false }))
-    removeNote(note)
+    saveTasks(tasks.concat({ id: crypto.randomUUID(), title: (followUp ? FOLLOW_UP : '') + note.title, date: scheduleDate, time: scheduleTime, group: note.group, account: note.account, done: false }))
+    if (!followUp) removeNote(note)
     setSelected(scheduleDate)
     setMonth(new Date(scheduleDate + 'T12:00:00'))
     setModal(null)
@@ -591,14 +603,15 @@ function Planner({ session }: { session: Session }) {
   }, [modal, backToDay])
   const renderNoteRow = (accountName: string, items: Note[]) => <div className="notebook-row" key={(items[0].done ? 'done-' : 'todo-') + accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
     <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
-    <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
+    <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}{(() => { const next = !note.done && nextFollowUp(note); return next && <small className="note-followup"><Icon name="followup" size={13} />Follow-up {new Date(next.date + 'T12:00:00').toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })} · {formatTime(next.time)}</small> })()}</button>
     <span className="note-actions">
+      {!note.done && <button className="note-action" onClick={() => followUpNote(note)} aria-label={'Follow-up: ' + note.title} title="Follow-up"><Icon name="followup" size={19} /></button>}
       {!note.done && <button className="note-action" onClick={() => scheduleNote(note)} aria-label={'Programar: ' + note.title} title="Programar"><Icon name="calendar" size={19} /></button>}
       {!note.done && <button className="note-action" onClick={() => openNote(note)} aria-label={'Editar: ' + note.title} title="Editar"><Icon name="pencil" size={19} /></button>}
       <button className="note-action danger" onClick={() => deleteNote(note)} aria-label={'Eliminar: ' + note.title} title="Eliminar"><Icon name="trash" size={19} /></button>
     </span>
   </article>)}</div></div>
-  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
+  const modalTitle = modal === 'day' ? chosenLabel : modal === 'schedule' ? followUp ? 'Follow-up' : 'Programar pendiente' : modal === 'move' ? 'Mover a otra fecha' : modal === 'task' ? editId ? 'Editar tarea' : 'Nueva tarea' : editId ? 'Editar pendiente' : 'Agregar al cuaderno'
 
   return <main className={'app-shell view-' + view}>
     <header className="topbar">
@@ -706,7 +719,7 @@ function Planner({ session }: { session: Session }) {
           <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} required /></label>
           <TimeField value={scheduleTime} onChange={setScheduleTime} conflicts={conflictsAt(scheduleDate, scheduleTime)} />
         </div>
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Cancelar</button><button className="primary-button" type="submit">Programar</button></div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModal(null)}>Cancelar</button><button className="primary-button" type="submit">{followUp ? 'Guardar follow-up' : 'Programar'}</button></div>
       </form> : <form className="sheet-form" onSubmit={submit}>
         <div className="form-card">
           {modal === 'note' ? <>

@@ -1,8 +1,9 @@
 // Iconos lineales finos y uniformes (trazo 1.75, 24×24).
-type IconName = 'plus' | 'chevron-left' | 'chevron-right' | 'close' | 'sparkle' | 'arrow-up' | 'check' | 'minus' | 'calendar' | 'alert' | 'github' | 'logout' | 'pencil' | 'trash'
+type IconName = 'plus' | 'chevron-left' | 'chevron-right' | 'close' | 'sparkle' | 'arrow-up' | 'check' | 'minus' | 'calendar' | 'alert' | 'github' | 'logout' | 'pencil' | 'trash' | 'followup'
 
 const paths: Record<IconName, string> = {
   plus: 'M12 5v14M5 12h14',
+  followup: 'M20 12a8 8 0 11-2.3-5.6M20 4v4.5h-4.5M12 8v4l2.5 2.5',
   minus: 'M5 12h14',
   'chevron-left': 'M15 5l-7 7 7 7',
   'chevron-right': 'M9 5l7 7-7 7',
