@@ -173,8 +173,8 @@ export function measureSummary(data: Record<string, unknown>, heading: { title: 
 function MeasureSummary({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000) }) }
-  return <section className="measure-summary" aria-label="Quote summary">
-    <header><b>Quote summary</b><button type="button" className="pill-button" onClick={copy}>{copied ? <><Icon name="check" size={16} />Copied</> : 'Copy'}</button></header>
+  return <section className="measure-summary" aria-label="Summary">
+    <header><b>Summary</b><button type="button" className="pill-button" onClick={copy}>{copied ? <><Icon name="check" size={16} />Copied</> : 'Copy'}</button></header>
     <pre>{text}</pre>
   </section>
 }
