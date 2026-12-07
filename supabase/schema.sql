@@ -51,3 +51,6 @@ grant select, insert, update, delete on public.tasks, public.notes, public.accou
 
 -- Realtime: la app recibe avisos de cambios en estas tablas (se filtran por RLS).
 alter publication supabase_realtime add table public.tasks, public.notes, public.accounts;
+
+-- Cuaderno: fecha y hora en que se marcó hecho un pendiente (ordena las hechas arriba en el orden en que se marcaron).
+alter table public.notes add column if not exists done_at timestamptz;

@@ -320,10 +320,11 @@ function Planner({ session }: { session: Session }) {
     const label = note.account || (note.group === 'personal' ? 'Personal' : 'Trabajo general KG')
     groups[label] = groups[label] || []
     groups[label].push(note)
-    // Hechas arriba (tachadas); pendientes debajo en su orden original (sort estable).
-    groups[label].sort((first, second) => Number(Boolean(second.done)) - Number(Boolean(first.done)))
     return groups
   }, {})
+  // Como un cuaderno: las hechas arriba en el orden en que se marcaron (la más reciente justo encima
+  // de las pendientes); las pendientes debajo en su orden original (sort estable).
+  for (const items of Object.values(groupedNotes)) items.sort((first, second) => first.done !== second.done ? (first.done ? -1 : 1) : first.done ? (first.doneAt || '').localeCompare(second.doneAt || '') : 0)
   const saveTasks = (next: Task[]) => { reportSync(syncTasks(tasks, next)); setTasks(next) }
   const saveNotes = (next: Note[]) => { reportSync(syncNotes(notes, next)); setNotes(next) }
   const ensureAccount = (value: string) => {
@@ -383,7 +384,7 @@ function Planner({ session }: { session: Session }) {
   // Los eventos de todo el día (sin hora) nunca chocan.
   const conflictsAt = (date: string, at: string, excludeId = '') => at ? tasks.filter(task => task.date === date && task.time === at && task.id !== excludeId) : []
   const completeTask = (task: Task) => saveTasks(tasks.map(item => item.id === task.id ? { ...item, done: !item.done } : item))
-  const toggleNote = (note: Note) => saveNotes(notes.map(item => item.id === note.id ? { ...item, done: !item.done } : item))
+  const toggleNote = (note: Note) => saveNotes(notes.map(item => item.id === note.id ? { ...item, done: !item.done, doneAt: item.done ? null : new Date().toISOString() } : item))
   const removeNote = (note: Note) => saveNotes(notes.filter(item => item.id !== note.id))
   const openNote = (note?: Note) => { setBackToDay(false); setEditId(note ? note.id : ''); setTitle(note ? note.title : ''); setAccount(note ? note.account : ''); setModal('note') }
   const deleteNote = (note: Note) => { if (window.confirm('¿Eliminar “' + note.title + '” del cuaderno? Esta acción no se puede deshacer.')) removeNote(note) }
@@ -614,7 +615,7 @@ function Planner({ session }: { session: Session }) {
           <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Agregar</button></div>
           <section className="notebook-board">
             <div className="notebook-board-heading"><span>Cuenta</span><span>Tarea</span></div>
-            {Object.entries(groupedNotes).map(([accountName, items]) => <div className="notebook-row" key={accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
+            {Object.entries(groupedNotes).map(([accountName, items]) => <div className="notebook-row" key={accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map((note, index) => <article className={(note.done ? 'notebook-task completed' : 'notebook-task') + (note.done && items[index + 1] && !items[index + 1].done ? ' last-done' : '')} key={note.id}>
               <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Deshacer: ' + note.title : 'Marcar como hecho: ' + note.title} title={note.done ? 'Deshacer' : 'Hecho'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
               <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
               <span className="note-actions">
