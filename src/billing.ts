@@ -21,5 +21,5 @@ export function billingStarsFor(key: string): Task[] {
   const lastDay = new Date(year, month, 0).getDate()
   return maintenanceBilling
     .filter(item => Math.min(item.day, lastDay) === day)
-    .map(item => ({ id: BILLING_PREFIX + item.client + '-' + key, title: 'Cobro ' + item.client + ' $' + item.amount, date: key, time: '', group: 'personal', account: '', done: false }))
+    .map(item => ({ id: BILLING_PREFIX + item.client + '-' + key, title: 'Billing ' + item.client + ' $' + item.amount, date: key, time: '', group: 'personal', account: '', done: false }))
 }

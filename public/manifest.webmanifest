@@ -1,8 +1,8 @@
 {
   "name": "KG Planner",
   "short_name": "KG Planner",
-  "description": "Tu calendario de trabajo y cuaderno personal de tareas.",
-  "lang": "es",
+  "description": "Your work calendar and personal task notebook.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

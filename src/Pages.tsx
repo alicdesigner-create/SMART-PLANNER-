@@ -16,7 +16,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStri
 const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim() && !page.data.image && !hasMeasures(page.data)
 // Más reciente primero: por fecha de la página y, si coincide, por la última edición.
 const byRecent = (first: NotebookPage, second: NotebookPage) => second.date.localeCompare(first.date) || second.updatedAt.localeCompare(first.updatedAt)
-const dateLabel = new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+const dateLabel = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 const formatDate = (key: string) => key ? dateLabel.format(new Date(key + 'T12:00:00')).replace(/\./g, '').replace(/^./, letter => letter.toLocaleUpperCase()) : ''
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -41,7 +41,7 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
       supabase.from('notebook_pages').select('id,title,date,account,type,body,data,updated_at').then(({ data, error }) => {
         if (!active) return
         setLoading(false)
-        if (error) { setLoadError('No se pudo abrir el cuaderno. Revisa tu conexión y recarga la página.'); return }
+        if (error) { setLoadError('Could not open the notebook. Check your connection and reload the page.'); return }
         setLoadError('')
         const fresh = (data as PageRow[]).map(toPage)
         setPages(current => {
@@ -108,7 +108,7 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     setPages(current => current.filter(item => item.id !== page.id))
     setOpenId('')
     const { error } = await supabase.from('notebook_pages').delete().eq('id', page.id)
-    if (error) setLoadError('No se pudo eliminar la página. Revisa tu conexión y recarga la página.')
+    if (error) setLoadError('Could not delete the page. Check your connection and reload the page.')
   }
   const closePage = async () => {
     const page = pages.find(item => item.id === openId)
@@ -121,25 +121,25 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
 
   const open = pages.find(page => page.id === openId)
   if (open) return <PageEditor page={open} accounts={accounts} saveState={saveState} onChange={changes => update(open.id, changes)} onBack={() => { void closePage() }}
-    onDelete={() => { if (isEmpty(open) || window.confirm('¿Eliminar la página “' + (open.title || 'Sin título') + '”? Esta acción no se puede deshacer.')) void removePage(open) }} />
+    onDelete={() => { if (isEmpty(open) || window.confirm('Delete the page “' + (open.title || 'Untitled') + '”? This cannot be undone.')) void removePage(open) }} />
 
   const query = search.trim().toLowerCase()
   const visible = pages.filter(page => !query || [page.title, page.account, page.body, formatDate(page.date)].some(text => text.toLowerCase().includes(query))).sort(byRecent)
   return <>
-    <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => setChoosing(value => !value)} aria-expanded={choosing}><Icon name="plus" size={18} />Nueva página</button></div>
-    {choosing && <section className="type-chooser" aria-label="Tipo de página">
-      <p>¿Qué vas a hacer?</p>
+    <div className="page-heading"><h1>Notebook</h1><button className="pill-button" onClick={() => setChoosing(value => !value)} aria-expanded={choosing}><Icon name="plus" size={18} />New page</button></div>
+    {choosing && <section className="type-chooser" aria-label="Page type">
+      <p>What are you going to do?</p>
       <div>{pageTypes.map(item => <button key={item.key} className="type-option" onClick={() => createPage(item.key)}><span aria-hidden="true">{item.mark}</span><b>{item.label}</b><small>{item.hint}</small></button>)}</div>
     </section>}
     {loadError && <p className="pages-error" role="alert">{loadError}</p>}
-    <label className="pages-search"><span className="visually-hidden">Buscar páginas</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por título, cuenta o texto" /></label>
-    <section className="pages-list" aria-label="Páginas del cuaderno">
+    <label className="pages-search"><span className="visually-hidden">Search pages</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title, account or text" /></label>
+    <section className="pages-list" aria-label="Notebook pages">
       {visible.map(page => <button className="page-card" key={page.id} onClick={() => { setSaveState('idle'); setOpenId(page.id) }}>
-        <span className="page-card-head"><b><span aria-hidden="true">{typeInfo(page.type).mark} </span>{page.title || 'Sin título'}</b><span>{formatDate(page.date)}</span></span>
-        {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(page.data))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Mapa</span>}</span>}
+        <span className="page-card-head"><b><span aria-hidden="true">{typeInfo(page.type).mark} </span>{page.title || 'Untitled'}</b><span>{formatDate(page.date)}</span></span>
+        {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(page.data))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Map</span>}</span>}
         {page.body.trim() && <span className="page-card-snippet">{page.body.trim()}</span>}
       </button>)}
-      {!loading && !visible.length && <div className="empty-notebook">{query ? 'Ninguna página coincide con la búsqueda.' : 'Aún no tienes páginas. Toca “Nueva página” para empezar.'}</div>}
+      {!loading && !visible.length && <div className="empty-notebook">{query ? 'No pages match your search.' : 'You have no pages yet. Tap “New page” to start.'}</div>}
     </section>
   </>
 }
@@ -156,24 +156,24 @@ function PageEditor({ page, accounts, saveState, onChange, onBack, onDelete }: {
   }, [page.body])
   useEffect(() => { if (!page.title && !page.body) titleRef.current?.focus() }, [page.id])
   const [calculator, setCalculator] = useState(false)
-  const status = saveState === 'saving' ? 'Guardando…' : saveState === 'saved' ? 'Guardado' : saveState === 'error' ? 'No se pudo guardar' : ''
+  const status = saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Could not save' : ''
   return <section className="page-editor">
     <div className="page-editor-bar">
-      <button className="text-button page-back" onClick={onBack}><Icon name="chevron-left" size={18} />Cuaderno</button>
+      <button className="text-button page-back" onClick={onBack}><Icon name="chevron-left" size={18} />Notebook</button>
       <span className={'page-status' + (saveState === 'error' ? ' error' : '')} aria-live="polite">{status}</span>
-      <button className={'text-button calc-toggle' + (calculator ? ' active' : '')} onClick={() => setCalculator(value => !value)} aria-pressed={calculator}>Calculadora</button>
-      <button className="note-action danger" onClick={onDelete} aria-label="Eliminar página" title="Eliminar página"><Icon name="trash" size={18} /></button>
+      <button className={'text-button calc-toggle' + (calculator ? ' active' : '')} onClick={() => setCalculator(value => !value)} aria-pressed={calculator}>Calculator</button>
+      <button className="note-action danger" onClick={onDelete} aria-label="Delete page" title="Delete page"><Icon name="trash" size={18} /></button>
     </div>
     <article className="paper">
-      <input ref={titleRef} className="paper-title" value={page.title} onChange={event => onChange({ title: event.target.value })} placeholder={page.type === 'measure' ? 'Título (ej. ECU Basecamp, piso 2)' : page.type === 'map' ? 'Título (ej. Mapa del lobby)' : 'Título (ej. Reunión con mi jefa)'} aria-label="Título" />
+      <input ref={titleRef} className="paper-title" value={page.title} onChange={event => onChange({ title: event.target.value })} placeholder={page.type === 'measure' ? 'Title (e.g. ECU Basecamp, floor 2)' : page.type === 'map' ? 'Title (e.g. Lobby map)' : 'Title (e.g. Meeting with my boss)'} aria-label="Title" />
       <div className="paper-meta">
-        <label><span>Fecha</span><input type="date" value={page.date} onChange={event => onChange({ date: event.target.value || page.date })} /></label>
-        <label><span>Cuenta</span><input list="page-accounts" value={page.account} onChange={event => onChange({ account: event.target.value })} placeholder="Opcional" autoComplete="off" /></label>
+        <label><span>Date</span><input type="date" value={page.date} onChange={event => onChange({ date: event.target.value || page.date })} /></label>
+        <label><span>Account</span><input list="page-accounts" value={page.account} onChange={event => onChange({ account: event.target.value })} placeholder="Optional" autoComplete="off" /></label>
         <datalist id="page-accounts">{accounts.map(account => <option key={account} value={account} />)}</datalist>
       </div>
       {page.type === 'measure' && <MeasureSheet data={page.data} onChange={data => onChange({ data })} heading={{ title: page.title, account: page.account, date: formatDate(page.date) }} />}
       {page.type === 'map' && <MapSheet pageId={page.id} image={typeof page.data.image === 'string' ? page.data.image : ''} onChange={image => onChange({ data: { ...page.data, image } })} />}
-      <textarea ref={bodyRef} className={'paper-body' + (page.type === 'notes' ? '' : ' extra')} value={page.body} onChange={event => onChange({ body: event.target.value })} placeholder={page.type === 'notes' ? 'Escribe tus apuntes aquí…' : 'Notas…'} aria-label="Apuntes" spellCheck />
+      <textarea ref={bodyRef} className={'paper-body' + (page.type === 'notes' ? '' : ' extra')} value={page.body} onChange={event => onChange({ body: event.target.value })} placeholder={page.type === 'notes' ? 'Write your notes here…' : 'Notes…'} aria-label="Notes" spellCheck />
     </article>
     {calculator && <Calculator onClose={() => setCalculator(false)} />}
   </section>

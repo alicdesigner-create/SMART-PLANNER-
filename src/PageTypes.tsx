@@ -4,9 +4,9 @@ import { Icon } from './icons'
 // Tipos de página del cuaderno. Lo propio de cada tipo se guarda en la columna data (jsonb).
 export type PageType = 'notes' | 'measure' | 'map'
 export const pageTypes: { key: PageType; label: string; hint: string; mark: string }[] = [
-  { key: 'notes', label: 'Notas', hint: 'Hoja de cuaderno en blanco', mark: '📝' },
-  { key: 'measure', label: 'Medidas de pisos', hint: 'Alfombra, VCT, tile and grout y concreto, con la suma en ft²', mark: '📐' },
-  { key: 'map', label: 'Mapa', hint: 'Dibuja a mano con el dedo, lápiz o mouse', mark: '🗺️' },
+  { key: 'notes', label: 'Notes', hint: 'Blank notebook page', mark: '📝' },
+  { key: 'measure', label: 'Floor measurements', hint: 'Carpet, VCT, tile and grout and concrete, with the total in ft²', mark: '📐' },
+  { key: 'map', label: 'Map', hint: 'Draw by hand with your finger, pencil or mouse', mark: '🗺️' },
 ]
 export const typeInfo = (type: string) => pageTypes.find(item => item.key === type) || pageTypes[0]
 
@@ -49,10 +49,10 @@ export const formatNumber = (value: number) => value.toLocaleString('en-US', { m
 
 // ---------- Medidas de pisos ----------
 export const floorSections: { key: string; label: string; hint?: string }[] = [
-  { key: 'carpet', label: 'Alfombra' },
-  { key: 'vct', label: 'VCT', hint: 'Vinilo: strip and wax / scrub and recoat' },
+  { key: 'carpet', label: 'Carpet' },
+  { key: 'vct', label: 'VCT', hint: 'Vinyl: strip and wax / scrub and recoat' },
   { key: 'tile', label: 'Tile and grout' },
-  { key: 'concrete', label: 'Concreto' },
+  { key: 'concrete', label: 'Concrete' },
 ]
 export type Measures = Record<string, number[]>
 export const readMeasures = (data: Record<string, unknown>): Measures => {
@@ -105,23 +105,23 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
     setInput(''); setError(false)
   }
   return <section className="measure-section">
-    <header>{onRename ? <div className="custom-floor-name"><input value={name} onChange={event => onRename(event.target.value)} placeholder="Tipo de piso (ej. Madera)" aria-label="Nombre del tipo de piso" /></div> : <div className="floor-label"><b>{label}</b>{onArea && <input className="floor-area" value={area || ''} onChange={event => onArea(event.target.value)} placeholder="Área (ej. Lobby, piso 2)" aria-label={'Área de ' + label} />}{hint && <span>{hint}</span>}</div>}<strong>{formatNumber(total(values))} ft²</strong>{onRemove && <button type="button" className="note-action danger" onClick={onRemove} aria-label={'Quitar ' + (name || 'otro tipo de piso')}><Icon name="trash" size={16} /></button>}</header>
+    <header>{onRename ? <div className="custom-floor-name"><input value={name} onChange={event => onRename(event.target.value)} placeholder="Floor type (e.g. Wood)" aria-label="Floor type name" /></div> : <div className="floor-label"><b>{label}</b>{onArea && <input className="floor-area" value={area || ''} onChange={event => onArea(event.target.value)} placeholder="Area (e.g. Lobby, floor 2)" aria-label={'Area for ' + label} />}{hint && <span>{hint}</span>}</div>}<strong>{formatNumber(total(values))} ft²</strong>{onRemove && <button type="button" className="note-action danger" onClick={onRemove} aria-label={'Remove ' + (name || 'other floor type')}><Icon name="trash" size={16} /></button>}</header>
     {values.length > 0 && <div className="measure-chips">{values.map((value, index) => <span className="measure-chip" key={index}>
       {index > 0 && <i aria-hidden="true">+</i>}{formatNumber(value)}
-      <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Quitar ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
+      <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Remove ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
     </span>)}</div>}
     <form className="measure-add" onSubmit={event => { event.preventDefault(); add() }}>
-      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) { setPadOpen(true); window.setTimeout(() => field.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) } }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
-      <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Agregar</button>
+      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) { setPadOpen(true); window.setTimeout(() => field.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) } }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (e.g. 100 + 58)" aria-label={'Add measurement for ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
+      <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Add</button>
     </form>
-    {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (toca Agregar para sumarlo)</p>}
-    {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()} role="group" aria-label={'Teclado de medidas de ' + label}>
-      <div className="pad-head"><b>{label}{area ? ' · ' + area : ''}</b><button type="button" className="text-button pad-done" onClick={() => { setPadOpen(false); field.current?.blur() }}>Cerrar</button></div>
+    {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (tap Add to include it)</p>}
+    {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()} role="group" aria-label={'Measurement keypad for ' + label}>
+      <div className="pad-head"><b>{label}{area ? ' · ' + area : ''}</b><button type="button" className="text-button pad-done" onClick={() => { setPadOpen(false); field.current?.blur() }}>Close</button></div>
       <div className="pad-display"><span>{input || '0'}</span>{preview !== null && <strong>= {formatNumber(preview)} ft²</strong>}</div>
-      {padKeys.map(key => <button type="button" key={key} className={'pad-key' + (key === '+' ? ' plus' : '') + ''} onClick={() => pressKey(key)} aria-label={key === '⌫' ? 'Borrar' : key}>{key}</button>)}
-      <button type="button" className="pad-key add" disabled={!input.trim()} onClick={add}>Agregar</button>
+      {padKeys.map(key => <button type="button" key={key} className={'pad-key' + (key === '+' ? ' plus' : '') + ''} onClick={() => pressKey(key)} aria-label={key === '⌫' ? 'Backspace' : key}>{key}</button>)}
+      <button type="button" className="pad-key add" disabled={!input.trim()} onClick={add}>Add</button>
     </div>}
-    {error && <p className="measure-error">Escribe solo números (puedes usar +, x o ÷).</p>}
+    {error && <p className="measure-error">Numbers only (you can use +, x or ÷).</p>}
   </section>
 }
 // Resumen en texto para pegar en una cotización: por tipo de piso, sus áreas con nombre y ft², y el total.
@@ -131,18 +131,18 @@ export function measureSummary(data: Record<string, unknown>, heading: { title: 
   const areas = (data.areas || {}) as Record<string, string>
   const lines: string[] = []
   if (heading.title.trim()) lines.push(heading.title.trim())
-  if (heading.account.trim() && heading.account.trim() !== heading.title.trim()) lines.push('Cuenta: ' + heading.account.trim())
-  if (heading.date) lines.push('Fecha: ' + heading.date)
+  if (heading.account.trim() && heading.account.trim() !== heading.title.trim()) lines.push('Account: ' + heading.account.trim())
+  if (heading.date) lines.push('Date: ' + heading.date)
   if (lines.length) lines.push('')
   const groups = floorSections.map(section => ({ label: section.label, parts: [{ name: (areas[section.key] || '').trim(), sum: total(measures[section.key]) }, ...custom.filter(item => item.kind === section.key).map(item => ({ name: item.name.trim(), sum: total(item.values) }))] }))
-    .concat(custom.filter(item => item.kind === 'other').map(item => ({ label: item.name.trim() || 'Otro', parts: [{ name: '', sum: total(item.values) }] })))
+    .concat(custom.filter(item => item.kind === 'other').map(item => ({ label: item.name.trim() || 'Other', parts: [{ name: '', sum: total(item.values) }] })))
   for (const group of groups) {
     const parts = group.parts.filter(part => part.sum > 0)
     if (!parts.length) continue
     const sum = parts.reduce((all, part) => all + part.sum, 0)
     if (parts.length === 1 && !parts[0].name) { lines.push(group.label + ': ' + formatNumber(sum) + ' ft²'); continue }
     lines.push(group.label + ': ' + formatNumber(sum) + ' ft²')
-    parts.forEach((part, index) => lines.push('  • ' + (part.name || 'Área ' + (index + 1)) + ': ' + formatNumber(part.sum) + ' ft²'))
+    parts.forEach((part, index) => lines.push('  • ' + (part.name || 'Area ' + (index + 1)) + ': ' + formatNumber(part.sum) + ' ft²'))
   }
   lines.push('', 'Total: ' + formatNumber(measuresTotal(data)) + ' ft²')
   return lines.join('\n')
@@ -150,8 +150,8 @@ export function measureSummary(data: Record<string, unknown>, heading: { title: 
 function MeasureSummary({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000) }) }
-  return <section className="measure-summary" aria-label="Resumen para cotización">
-    <header><b>Resumen para cotización</b><button type="button" className="pill-button" onClick={copy}>{copied ? <><Icon name="check" size={16} />Copiado</> : 'Copiar'}</button></header>
+  return <section className="measure-summary" aria-label="Quote summary">
+    <header><b>Quote summary</b><button type="button" className="pill-button" onClick={copy}>{copied ? <><Icon name="check" size={16} />Copied</> : 'Copy'}</button></header>
     <pre>{text}</pre>
   </section>
 }
@@ -161,7 +161,7 @@ export function MeasureSheet({ data, onChange, heading }: { data: Record<string,
   const set = (key: string, next: number[]) => onChange({ ...data, measures: { ...measures, [key]: next } })
   const setCustom = (next: CustomFloor[]) => onChange({ ...data, custom: next })
   const changeCustom = (id: string, changes: Partial<CustomFloor>) => setCustom(custom.map(item => item.id === id ? { ...item, ...changes } : item))
-  const removeCustom = (item: CustomFloor, label: string) => { if (!item.values.length || window.confirm('¿Quitar “' + label + '” y sus medidas?')) setCustom(custom.filter(other => other.id !== item.id)) }
+  const removeCustom = (item: CustomFloor, label: string) => { if (!item.values.length || window.confirm('Remove “' + label + '” and its measurements?')) setCustom(custom.filter(other => other.id !== item.id)) }
   const newFloor = (kind: string) => setCustom(custom.concat({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind, name: '', values: [] }))
   // Nombre de área de la sección principal de cada tipo (ej. Alfombra · Lobby).
   const areas = (data.areas || {}) as Record<string, string>
@@ -169,11 +169,11 @@ export function MeasureSheet({ data, onChange, heading }: { data: Record<string,
     {floorSections.map(section => <div className="floor-group" key={section.key}>
       <MeasureSection label={section.label} hint={section.hint} values={measures[section.key]} onChange={next => set(section.key, next)} area={areas[section.key]} onArea={value => onChange({ ...data, areas: { ...areas, [section.key]: value } })} />
       {custom.filter(item => item.kind === section.key).map(item => <MeasureSection key={item.id} label={section.label} area={item.name} onArea={name => changeCustom(item.id, { name })} values={item.values} onChange={values => changeCustom(item.id, { values })} onRemove={() => removeCustom(item, section.label + (item.name ? ' · ' + item.name : ''))} />)}
-      <button type="button" className="text-button more-floor" onClick={() => newFloor(section.key)}><Icon name="plus" size={16} />Más {section.key === 'vct' ? 'VCT' : section.label.toLowerCase()}</button>
+      <button type="button" className="text-button more-floor" onClick={() => newFloor(section.key)}><Icon name="plus" size={16} />More {section.key === 'vct' ? 'VCT' : section.label.toLowerCase()}</button>
       {custom.some(item => item.kind === section.key) && <div className="floor-total"><span>Total {section.key === 'vct' ? 'VCT' : section.label.toLowerCase()}</span><strong>{formatNumber(total(measures[section.key]) + custom.filter(item => item.kind === section.key).reduce((sum, item) => sum + total(item.values), 0))} ft²</strong></div>}
     </div>)}
-    {custom.filter(item => item.kind === 'other').map(item => <MeasureSection key={item.id} label={item.name || 'Otro'} name={item.name} values={item.values} onChange={values => changeCustom(item.id, { values })} onRename={name => changeCustom(item.id, { name })} onRemove={() => removeCustom(item, item.name || 'Otro')} />)}
-    <button type="button" className="add-floor" onClick={() => newFloor('other')}><Icon name="plus" size={16} />Otro tipo de piso</button>
+    {custom.filter(item => item.kind === 'other').map(item => <MeasureSection key={item.id} label={item.name || 'Other'} name={item.name} values={item.values} onChange={values => changeCustom(item.id, { values })} onRename={name => changeCustom(item.id, { name })} onRemove={() => removeCustom(item, item.name || 'Other')} />)}
+    <button type="button" className="add-floor" onClick={() => newFloor('other')}><Icon name="plus" size={16} />Other floor type</button>
     <div className="measure-total"><span>Total</span><strong>{formatNumber(measuresTotal(data))} ft²</strong></div>
     {measuresTotal(data) > 0 && <MeasureSummary text={measureSummary(data, heading)} />}
   </div>
@@ -243,21 +243,21 @@ export function MapSheet({ pageId, image, onChange }: { pageId: string; image: s
     draw(previous); onChange(previous)
   }
   const clear = () => {
-    if (!window.confirm('¿Borrar todo el dibujo?')) return
+    if (!window.confirm('Erase the whole drawing?')) return
     history.current = history.current.concat(imageRef.current).slice(-20); setCanUndo(true)
     draw(''); onChange('')
   }
   return <div className="map-sheet">
-    <div className="map-tools" role="toolbar" aria-label="Herramientas de dibujo">
+    <div className="map-tools" role="toolbar" aria-label="Drawing tools">
       {inks.map(color => <button type="button" key={color} className={'map-ink' + (!eraser && ink === color ? ' active' : '')} style={{ '--ink': color } as React.CSSProperties} onClick={() => { setInk(color); setEraser(false) }} aria-label="Color" aria-pressed={!eraser && ink === color} />)}
       <span className="map-sep" />
-      {[2, 4, 8].map(size => <button type="button" key={size} className={'map-size' + (width === size ? ' active' : '')} onClick={() => setWidth(size)} aria-label={'Grosor ' + size} aria-pressed={width === size}><i style={{ width: size + 4, height: size + 4 }} /></button>)}
+      {[2, 4, 8].map(size => <button type="button" key={size} className={'map-size' + (width === size ? ' active' : '')} onClick={() => setWidth(size)} aria-label={'Thickness ' + size} aria-pressed={width === size}><i style={{ width: size + 4, height: size + 4 }} /></button>)}
       <span className="map-sep" />
-      <button type="button" className={'map-tool' + (eraser ? ' active' : '')} onClick={() => setEraser(value => !value)} aria-pressed={eraser}>Borrador</button>
-      <button type="button" className="map-tool" onClick={undo} disabled={!canUndo}>Deshacer</button>
-      <button type="button" className="map-tool danger" onClick={clear}>Limpiar</button>
+      <button type="button" className={'map-tool' + (eraser ? ' active' : '')} onClick={() => setEraser(value => !value)} aria-pressed={eraser}>Eraser</button>
+      <button type="button" className="map-tool" onClick={undo} disabled={!canUndo}>Undo</button>
+      <button type="button" className="map-tool danger" onClick={clear}>Clear</button>
     </div>
-    <canvas ref={canvas} className="map-canvas" width={CANVAS_W} height={CANVAS_H} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="Lienzo para dibujar el mapa" />
+    <canvas ref={canvas} className="map-canvas" width={CANVAS_W} height={CANVAS_H} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-label="Map drawing canvas" />
   </div>
 }
 
@@ -291,10 +291,10 @@ export function Calculator({ onClose }: { onClose: () => void }) {
   })
   const live = evaluate(expression)
   const copy = () => { const text = result && result !== 'Error' ? result.replace(/,/g, '') : live !== null ? String(live) : ''; if (text) void navigator.clipboard?.writeText(text).then(() => setCopied(true)) }
-  return <div className="calculator" role="dialog" aria-label="Calculadora">
-    <header><b>Calculadora</b><button type="button" className="icon-button modal-close" onClick={onClose} aria-label="Cerrar calculadora"><Icon name="close" size={16} /></button></header>
+  return <div className="calculator" role="dialog" aria-label="Calculator">
+    <header><b>Calculator</b><button type="button" className="icon-button modal-close" onClick={onClose} aria-label="Close calculator"><Icon name="close" size={16} /></button></header>
     <div className="calc-display"><span>{expression || '0'}</span><strong>{result || (live !== null && /[+−×÷()]/.test(expression) ? '= ' + formatNumber(live) : '')}</strong></div>
     <div className="calc-keys">{keys.map(key => <button type="button" key={key} className={'calc-key' + ('÷×−+='.includes(key) ? ' op' : '') + (key === '=' ? ' equals' : '')} onClick={() => press(key)}>{key}</button>)}</div>
-    <button type="button" className="text-button calc-copy" onClick={copy}>{copied ? 'Copiado' : 'Copiar resultado'}</button>
+    <button type="button" className="text-button calc-copy" onClick={copy}>{copied ? 'Copied' : 'Copy result'}</button>
   </div>
 }
