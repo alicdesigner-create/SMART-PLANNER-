@@ -662,8 +662,8 @@ function Planner({ session }: { session: Session }) {
       </>}
       {modal === 'day' ? dayAdding ? <form className="sheet-form" onSubmit={submitDayTask}>
         <div className="form-card">
-          <GroupField value={dayGroup} onChange={setDayGroup} time={dayTime} onTimeChange={setDayTime} />
           <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={dayTitle} onChange={event => setDayTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
+          <GroupField value={dayGroup} onChange={setDayGroup} time={dayTime} onTimeChange={setDayTime} />
           {dayTime && dayGroup === 'account' && <AccountPicker id="day-account" label="Cuenta o edificio" value={dayAccount} onChange={setDayAccount} accounts={accountOptions} onAdd={() => addAccount(dayAccount, 'day')} required />}
           {dayTime && <TimeField value={dayTime} onChange={setDayTime} conflicts={conflictsAt(selected, dayTime)} />}
         </div>
@@ -698,8 +698,8 @@ function Planner({ session }: { session: Session }) {
             <AccountPicker id="note-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'note')} required />
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="¿Qué necesitas recordar?" required /></label>
           </> : <>
-            <GroupField value={group} onChange={setGroup} time={time} onTimeChange={setTime} />
             <label className="form-row"><span className="field-label">Tarea</span><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Escribe la tarea" required /></label>
+            <GroupField value={group} onChange={setGroup} time={time} onTimeChange={setTime} />
             {time && group === 'account' && <AccountPicker id="task-account" label="Cuenta o edificio" value={account} onChange={setAccount} accounts={accountOptions} onAdd={() => addAccount(account, 'task')} required />}
             <label className="form-row"><span className="field-label">Fecha</span><input type="date" value={selected} onChange={event => setSelected(event.target.value)} /></label>
             {time && <TimeField value={time} onChange={setTime} conflicts={conflictsAt(selected, time, editId)} />}
