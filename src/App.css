@@ -487,3 +487,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .calendar-task.all-day { border-left-color: var(--cat-star); background: var(--cat-star-bg); }
 .calendar-task.all-day::before { background: var(--cat-star); }
 .day-card-task.all-day .dot { background: var(--cat-star); }
+/* Selector de Tipo: botones separados, cada uno con el color de su categoría. */
+.type-switch { gap: var(--space-2); padding: 0; background: transparent; }
+.type-switch button { --opt: var(--cat-account); --opt-bg: var(--cat-account-bg); border: 1.5px solid var(--opt); background: var(--opt-bg); color: var(--opt); border-radius: 10px; font-weight: var(--weight-medium); box-shadow: none; }
+.type-switch button.opt-office { --opt: var(--cat-office); --opt-bg: var(--cat-office-bg); }
+.type-switch button.opt-personal { --opt: var(--cat-personal); --opt-bg: var(--cat-personal-bg); }
+.type-switch button.opt-star { --opt: var(--cat-star); --opt-bg: var(--cat-star-bg); font-size: 18px; }
+.type-switch button.active { background: var(--opt); color: #fff; font-weight: var(--weight-semibold); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.type-switch button.active.opt-star { color: var(--color-label); }

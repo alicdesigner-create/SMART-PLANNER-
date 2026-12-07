@@ -162,7 +162,7 @@ function TimeField({ value, onChange, conflicts = [] }: { value: string; onChang
 const groupOptions: [Group, string][] = [['account', 'Cuenta'], ['office', 'Trabajo KG'], ['personal', 'Personal']]
 function Segmented<T extends string>({ label, value, options, onChange, className = '' }: { label: string; value: T; options: [T, React.ReactNode][]; onChange: (next: T) => void; className?: string }) {
   return <div className={'segmented ' + className} role="radiogroup" aria-label={label}>
-    {options.map(([key, text]) => <button type="button" role="radio" aria-checked={value === key} key={key} className={value === key ? 'active' : ''} onClick={() => onChange(key)}>{text}</button>)}
+    {options.map(([key, text]) => <button type="button" role="radio" aria-checked={value === key} key={key} className={'opt-' + key + (value === key ? ' active' : '')} onClick={() => onChange(key)}>{text}</button>)}
   </div>
 }
 // Tipo con cuarta opción ⭐ = evento de todo el día: sin hora ni cuenta (se guarda con hora vacía).
