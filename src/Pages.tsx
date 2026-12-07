@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { supabase } from './supabase'
+import { Calculator, MapSheet, MeasureSheet, formatNumber, measuresTotal, pageTypes, readMeasures, typeInfo, type PageType } from './PageTypes'
 
 // Cuaderno de páginas: hojas en blanco con título, fecha y cuenta opcional, guardadas en Supabase.
 // "type" y "data" quedan listos para tipos de página futuros (medidas de pisos, mapa, calculadora…).
@@ -12,7 +13,7 @@ const todayKey = () => { const now = new Date(); return now.getFullYear() + '-' 
 const toPage = (row: PageRow): NotebookPage => ({ id: row.id, title: row.title, date: row.date, account: row.account, type: row.type, body: row.body, data: row.data || {}, updatedAt: row.updated_at })
 const fromPage = (page: NotebookPage) => ({ id: page.id, title: page.title, date: page.date, account: page.account, type: page.type, body: page.body, data: page.data, updated_at: page.updatedAt })
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2))
-const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim()
+const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim() && !page.data.image && !Object.values(readMeasures(page.data)).some(list => list.length)
 // Más reciente primero: por fecha de la página y, si coincide, por la última edición.
 const byRecent = (first: NotebookPage, second: NotebookPage) => second.date.localeCompare(first.date) || second.updatedAt.localeCompare(first.updatedAt)
 const dateLabel = new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -94,8 +95,10 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => { void flush() }, 700)
   }
-  const createPage = () => {
-    const page: NotebookPage = { id: newId(), title: '', date: todayKey(), account: '', type: 'notes', body: '', data: {}, updatedAt: new Date().toISOString() }
+  const [choosing, setChoosing] = useState(false)
+  const createPage = (type: PageType) => {
+    setChoosing(false)
+    const page: NotebookPage = { id: newId(), title: '', date: todayKey(), account: '', type, body: '', data: {}, updatedAt: new Date().toISOString() }
     setPages(current => [page, ...current])
     setSaveState('idle')
     setOpenId(page.id)
@@ -123,13 +126,17 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
   const query = search.trim().toLowerCase()
   const visible = pages.filter(page => !query || [page.title, page.account, page.body, formatDate(page.date)].some(text => text.toLowerCase().includes(query))).sort(byRecent)
   return <>
-    <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={createPage}><Icon name="plus" size={18} />Nueva página</button></div>
+    <div className="page-heading"><h1>Cuaderno</h1><button className="pill-button" onClick={() => setChoosing(value => !value)} aria-expanded={choosing}><Icon name="plus" size={18} />Nueva página</button></div>
+    {choosing && <section className="type-chooser" aria-label="Tipo de página">
+      <p>¿Qué vas a hacer?</p>
+      <div>{pageTypes.map(item => <button key={item.key} className="type-option" onClick={() => createPage(item.key)}><span aria-hidden="true">{item.mark}</span><b>{item.label}</b><small>{item.hint}</small></button>)}</div>
+    </section>}
     {loadError && <p className="pages-error" role="alert">{loadError}</p>}
     <label className="pages-search"><span className="visually-hidden">Buscar páginas</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar por título, cuenta o texto" /></label>
     <section className="pages-list" aria-label="Páginas del cuaderno">
       {visible.map(page => <button className="page-card" key={page.id} onClick={() => { setSaveState('idle'); setOpenId(page.id) }}>
-        <span className="page-card-head"><b>{page.title || 'Sin título'}</b><span>{formatDate(page.date)}</span></span>
-        {page.account && <span className="page-card-account">{page.account}</span>}
+        <span className="page-card-head"><b><span aria-hidden="true">{typeInfo(page.type).mark} </span>{page.title || 'Sin título'}</b><span>{formatDate(page.date)}</span></span>
+        {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(readMeasures(page.data)))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Mapa</span>}</span>}
         {page.body.trim() && <span className="page-card-snippet">{page.body.trim()}</span>}
       </button>)}
       {!loading && !visible.length && <div className="empty-notebook">{query ? 'Ninguna página coincide con la búsqueda.' : 'Aún no tienes páginas. Toca “Nueva página” para empezar.'}</div>}
@@ -148,21 +155,26 @@ function PageEditor({ page, accounts, saveState, onChange, onBack, onDelete }: {
     element.style.height = element.scrollHeight + 'px'
   }, [page.body])
   useEffect(() => { if (!page.title && !page.body) titleRef.current?.focus() }, [page.id])
+  const [calculator, setCalculator] = useState(false)
   const status = saveState === 'saving' ? 'Guardando…' : saveState === 'saved' ? 'Guardado' : saveState === 'error' ? 'No se pudo guardar' : ''
   return <section className="page-editor">
     <div className="page-editor-bar">
       <button className="text-button page-back" onClick={onBack}><Icon name="chevron-left" size={18} />Cuaderno</button>
       <span className={'page-status' + (saveState === 'error' ? ' error' : '')} aria-live="polite">{status}</span>
+      <button className={'text-button calc-toggle' + (calculator ? ' active' : '')} onClick={() => setCalculator(value => !value)} aria-pressed={calculator}>Calculadora</button>
       <button className="note-action danger" onClick={onDelete} aria-label="Eliminar página" title="Eliminar página"><Icon name="trash" size={18} /></button>
     </div>
     <article className="paper">
-      <input ref={titleRef} className="paper-title" value={page.title} onChange={event => onChange({ title: event.target.value })} placeholder="Título (ej. Reunión con mi jefa)" aria-label="Título" />
+      <input ref={titleRef} className="paper-title" value={page.title} onChange={event => onChange({ title: event.target.value })} placeholder={page.type === 'measure' ? 'Título (ej. ECU Basecamp, piso 2)' : page.type === 'map' ? 'Título (ej. Mapa del lobby)' : 'Título (ej. Reunión con mi jefa)'} aria-label="Título" />
       <div className="paper-meta">
         <label><span>Fecha</span><input type="date" value={page.date} onChange={event => onChange({ date: event.target.value || page.date })} /></label>
         <label><span>Cuenta</span><input list="page-accounts" value={page.account} onChange={event => onChange({ account: event.target.value })} placeholder="Opcional" autoComplete="off" /></label>
         <datalist id="page-accounts">{accounts.map(account => <option key={account} value={account} />)}</datalist>
       </div>
-      <textarea ref={bodyRef} className="paper-body" value={page.body} onChange={event => onChange({ body: event.target.value })} placeholder="Escribe tus apuntes aquí…" aria-label="Apuntes" spellCheck />
+      {page.type === 'measure' && <MeasureSheet data={page.data} onChange={data => onChange({ data })} />}
+      {page.type === 'map' && <MapSheet pageId={page.id} image={typeof page.data.image === 'string' ? page.data.image : ''} onChange={image => onChange({ data: { ...page.data, image } })} />}
+      <textarea ref={bodyRef} className={'paper-body' + (page.type === 'notes' ? '' : ' extra')} value={page.body} onChange={event => onChange({ body: event.target.value })} placeholder={page.type === 'notes' ? 'Escribe tus apuntes aquí…' : 'Notas…'} aria-label="Apuntes" spellCheck />
     </article>
+    {calculator && <Calculator onClose={() => setCalculator(false)} />}
   </section>
 }
