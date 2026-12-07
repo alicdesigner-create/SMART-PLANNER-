@@ -71,9 +71,23 @@ export const measuresTotal = (data: Record<string, unknown>) => {
   return floorSections.reduce((sum, section) => sum + total(measures[section.key] || []), 0) + readCustom(data).reduce((sum, item) => sum + total(item.values), 0)
 }
 
+// En pantallas táctiles se usa un teclado propio con "+" (el teclado numérico del teléfono no lo trae).
+const touchScreen = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+const padKeys = ['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '0', '.']
 function MeasureSection({ label, hint, values, onChange, name, onRename, onRemove }: { label: string; hint?: string; values: number[]; onChange: (next: number[]) => void; name?: string; onRename?: (name: string) => void; onRemove?: () => void }) {
   const [input, setInput] = useState('')
   const [error, setError] = useState(false)
+  const [touch] = useState(touchScreen)
+  const [padOpen, setPadOpen] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const pressKey = (key: string) => {
+    setError(false)
+    if (key === '⌫') setInput(current => /\s*\+\s*$/.test(current) ? current.replace(/\s*\+\s*$/, '') : current.slice(0, -1))
+    else if (key === '+') setInput(current => current.trim() && !current.trimEnd().endsWith('+') ? current.trimEnd() + ' + ' : current)
+    else setInput(current => current + key)
+  }
+  const parts = input.split('+').map(part => part.trim()).filter(Boolean)
+  const preview = parts.length > 1 ? parts.reduce<number | null>((sum, part) => { const value = evaluate(part); return sum === null || value === null ? null : sum + value }, 0) : null
   // Acepta una medida o varias a la vez: "100 + 58 + 30" agrega tres medidas.
   const add = () => {
     const parts = input.split('+').map(part => part.trim()).filter(Boolean)
@@ -90,9 +104,15 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
       <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Quitar ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
     </span>)}</div>}
     <form className="measure-add" onSubmit={event => { event.preventDefault(); add() }}>
-      <input inputMode="decimal" value={input} onChange={event => { setInput(event.target.value); setError(false) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label} aria-invalid={error} />
+      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) setPadOpen(true) }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label} aria-invalid={error} />
       <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Agregar</button>
     </form>
+    {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (toca Agregar para sumarlo)</p>}
+    {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()}>
+      {padKeys.map(key => <button type="button" key={key} className={'pad-key' + (key === '+' ? ' plus' : '') + ''} onClick={() => pressKey(key)} aria-label={key === '⌫' ? 'Borrar' : key}>{key}</button>)}
+      <button type="button" className="pad-key add" disabled={!input.trim()} onClick={add}>Agregar</button>
+    </div>}
+    {touch && padOpen && <button type="button" className="text-button pad-done" onPointerDown={event => event.preventDefault()} onClick={() => { setPadOpen(false); field.current?.blur() }}>Cerrar teclado</button>}
     {error && <p className="measure-error">Escribe solo números (puedes usar +, x o ÷).</p>}
   </section>
 }
