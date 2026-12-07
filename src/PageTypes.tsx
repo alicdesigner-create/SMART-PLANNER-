@@ -105,15 +105,17 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
       <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Quitar ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
     </span>)}</div>}
     <form className="measure-add" onSubmit={event => { event.preventDefault(); add() }}>
-      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) setPadOpen(true) }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
+      <input ref={field} inputMode={touch ? 'none' : 'decimal'} value={input} onChange={event => { setInput(event.target.value); setError(false) }} onFocus={() => { if (touch) { setPadOpen(true); window.setTimeout(() => field.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) } }} onClick={() => { if (touch) setPadOpen(true) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label + (area ? ' ' + area : '')} aria-invalid={error} />
       <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Agregar</button>
     </form>
     {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (toca Agregar para sumarlo)</p>}
-    {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()}>
+    {touch && padOpen && <div className="measure-pad-spacer" aria-hidden="true" />}
+    {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()} role="group" aria-label={'Teclado de medidas de ' + label}>
+      <div className="pad-head"><b>{label}{area ? ' · ' + area : ''}</b><button type="button" className="text-button pad-done" onClick={() => { setPadOpen(false); field.current?.blur() }}>Cerrar</button></div>
+      <div className="pad-display"><span>{input || '0'}</span>{preview !== null && <strong>= {formatNumber(preview)} ft²</strong>}</div>
       {padKeys.map(key => <button type="button" key={key} className={'pad-key' + (key === '+' ? ' plus' : '') + ''} onClick={() => pressKey(key)} aria-label={key === '⌫' ? 'Borrar' : key}>{key}</button>)}
       <button type="button" className="pad-key add" disabled={!input.trim()} onClick={add}>Agregar</button>
     </div>}
-    {touch && padOpen && <button type="button" className="text-button pad-done" onPointerDown={event => event.preventDefault()} onClick={() => { setPadOpen(false); field.current?.blur() }}>Cerrar teclado</button>}
     {error && <p className="measure-error">Escribe solo números (puedes usar +, x o ÷).</p>}
   </section>
 }
