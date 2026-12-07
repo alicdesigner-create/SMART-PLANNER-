@@ -81,6 +81,12 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
   const [touch] = useState(touchScreen)
   const [padOpen, setPadOpen] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  // Con el teclado abierto se deja espacio al final de la página (no dentro de la tarjeta) para poder desplazarse.
+  useEffect(() => {
+    if (!padOpen) return
+    document.body.classList.add('measure-pad-open')
+    return () => document.body.classList.remove('measure-pad-open')
+  }, [padOpen])
   const pressKey = (key: string) => {
     setError(false)
     if (key === '⌫') setInput(current => /\s*\+\s*$/.test(current) ? current.replace(/\s*\+\s*$/, '') : current.slice(0, -1))
@@ -109,7 +115,6 @@ function MeasureSection({ label, hint, values, onChange, name, onRename, onRemov
       <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Agregar</button>
     </form>
     {preview !== null && <p className="measure-preview">= {formatNumber(preview)} ft² (toca Agregar para sumarlo)</p>}
-    {touch && padOpen && <div className="measure-pad-spacer" aria-hidden="true" />}
     {touch && padOpen && <div className="measure-pad" onPointerDown={event => event.preventDefault()} role="group" aria-label={'Teclado de medidas de ' + label}>
       <div className="pad-head"><b>{label}{area ? ' · ' + area : ''}</b><button type="button" className="text-button pad-done" onClick={() => { setPadOpen(false); field.current?.blur() }}>Cerrar</button></div>
       <div className="pad-display"><span>{input || '0'}</span>{preview !== null && <strong>= {formatNumber(preview)} ft²</strong>}</div>
