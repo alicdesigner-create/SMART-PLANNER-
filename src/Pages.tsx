@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { supabase } from './supabase'
-import { Calculator, MapSheet, MeasureSheet, formatNumber, measuresTotal, pageTypes, readMeasures, typeInfo, type PageType } from './PageTypes'
+import { Calculator, MapSheet, MeasureSheet, formatNumber, hasMeasures, measuresTotal, pageTypes, typeInfo, type PageType } from './PageTypes'
 
 // Cuaderno de páginas: hojas en blanco con título, fecha y cuenta opcional, guardadas en Supabase.
 // "type" y "data" quedan listos para tipos de página futuros (medidas de pisos, mapa, calculadora…).
@@ -13,7 +13,7 @@ const todayKey = () => { const now = new Date(); return now.getFullYear() + '-' 
 const toPage = (row: PageRow): NotebookPage => ({ id: row.id, title: row.title, date: row.date, account: row.account, type: row.type, body: row.body, data: row.data || {}, updatedAt: row.updated_at })
 const fromPage = (page: NotebookPage) => ({ id: page.id, title: page.title, date: page.date, account: page.account, type: page.type, body: page.body, data: page.data, updated_at: page.updatedAt })
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2))
-const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim() && !page.data.image && !Object.values(readMeasures(page.data)).some(list => list.length)
+const isEmpty = (page: NotebookPage) => !page.title.trim() && !page.body.trim() && !page.account.trim() && !page.data.image && !hasMeasures(page.data)
 // Más reciente primero: por fecha de la página y, si coincide, por la última edición.
 const byRecent = (first: NotebookPage, second: NotebookPage) => second.date.localeCompare(first.date) || second.updatedAt.localeCompare(first.updatedAt)
 const dateLabel = new Intl.DateTimeFormat('es-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -136,7 +136,7 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     <section className="pages-list" aria-label="Páginas del cuaderno">
       {visible.map(page => <button className="page-card" key={page.id} onClick={() => { setSaveState('idle'); setOpenId(page.id) }}>
         <span className="page-card-head"><b><span aria-hidden="true">{typeInfo(page.type).mark} </span>{page.title || 'Sin título'}</b><span>{formatDate(page.date)}</span></span>
-        {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(readMeasures(page.data)))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Mapa</span>}</span>}
+        {(page.account || page.type !== 'notes') && <span className="page-card-tags">{page.account && <span className="page-card-account">{page.account}</span>}{page.type === 'measure' && <span className="page-card-total">{formatNumber(measuresTotal(page.data))} ft²</span>}{page.type === 'map' && <span className="page-card-total">Mapa</span>}</span>}
         {page.body.trim() && <span className="page-card-snippet">{page.body.trim()}</span>}
       </button>)}
       {!loading && !visible.length && <div className="empty-notebook">{query ? 'Ninguna página coincide con la búsqueda.' : 'Aún no tienes páginas. Toca “Nueva página” para empezar.'}</div>}

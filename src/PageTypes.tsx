@@ -60,9 +60,18 @@ export const readMeasures = (data: Record<string, unknown>): Measures => {
   return Object.fromEntries(floorSections.map(section => [section.key, Array.isArray(raw[section.key]) ? (raw[section.key] as unknown[]).filter((item): item is number => typeof item === 'number') : []]))
 }
 const total = (list: number[]) => list.reduce((sum, value) => sum + value, 0)
-export const measuresTotal = (measures: Measures) => floorSections.reduce((sum, section) => sum + total(measures[section.key] || []), 0)
+// Tipos de piso "Otro": el usuario escribe el nombre; pueden ser varios.
+export type CustomFloor = { id: string; name: string; values: number[] }
+export const readCustom = (data: Record<string, unknown>): CustomFloor[] => Array.isArray(data.custom)
+  ? (data.custom as CustomFloor[]).filter(item => item && typeof item.id === 'string').map(item => ({ id: item.id, name: String(item.name || ''), values: Array.isArray(item.values) ? item.values.filter((value): value is number => typeof value === 'number') : [] }))
+  : []
+export const hasMeasures = (data: Record<string, unknown>) => Object.values(readMeasures(data)).some(list => list.length) || readCustom(data).length > 0
+export const measuresTotal = (data: Record<string, unknown>) => {
+  const measures = readMeasures(data)
+  return floorSections.reduce((sum, section) => sum + total(measures[section.key] || []), 0) + readCustom(data).reduce((sum, item) => sum + total(item.values), 0)
+}
 
-function MeasureSection({ label, hint, values, onChange }: { label: string; hint?: string; values: number[]; onChange: (next: number[]) => void }) {
+function MeasureSection({ label, hint, values, onChange, name, onRename, onRemove }: { label: string; hint?: string; values: number[]; onChange: (next: number[]) => void; name?: string; onRename?: (name: string) => void; onRemove?: () => void }) {
   const [input, setInput] = useState('')
   const [error, setError] = useState(false)
   // Acepta una medida o varias a la vez: "100 + 58 + 30" agrega tres medidas.
@@ -75,13 +84,13 @@ function MeasureSection({ label, hint, values, onChange }: { label: string; hint
     setInput(''); setError(false)
   }
   return <section className="measure-section">
-    <header><div><b>{label}</b>{hint && <span>{hint}</span>}</div><strong>{formatNumber(total(values))} ft²</strong></header>
+    <header>{onRename ? <div className="custom-floor-name"><input value={name} onChange={event => onRename(event.target.value)} placeholder="Tipo de piso (ej. Madera)" aria-label="Nombre del tipo de piso" /></div> : <div><b>{label}</b>{hint && <span>{hint}</span>}</div>}<strong>{formatNumber(total(values))} ft²</strong>{onRemove && <button type="button" className="note-action danger" onClick={onRemove} aria-label={'Quitar ' + (name || 'otro tipo de piso')}><Icon name="trash" size={16} /></button>}</header>
     {values.length > 0 && <div className="measure-chips">{values.map((value, index) => <span className="measure-chip" key={index}>
       {index > 0 && <i aria-hidden="true">+</i>}{formatNumber(value)}
       <button type="button" onClick={() => onChange(values.filter((_, position) => position !== index))} aria-label={'Quitar ' + formatNumber(value) + ' ft²'}><Icon name="close" size={12} /></button>
     </span>)}</div>}
     <form className="measure-add" onSubmit={event => { event.preventDefault(); add() }}>
-      <input inputMode="decimal" value={input} onChange={event => { setInput(event.target.value); setError(false) }} placeholder="ft² (ej. 100 + 58 o 12 x 20)" aria-label={'Agregar medida de ' + label} aria-invalid={error} />
+      <input inputMode="decimal" value={input} onChange={event => { setInput(event.target.value); setError(false) }} placeholder="ft² (ej. 100 + 58)" aria-label={'Agregar medida de ' + label} aria-invalid={error} />
       <button type="submit" className="pill-button" disabled={!input.trim()}><Icon name="plus" size={16} />Agregar</button>
     </form>
     {error && <p className="measure-error">Escribe solo números (puedes usar +, x o ÷).</p>}
@@ -89,10 +98,16 @@ function MeasureSection({ label, hint, values, onChange }: { label: string; hint
 }
 export function MeasureSheet({ data, onChange }: { data: Record<string, unknown>; onChange: (data: Record<string, unknown>) => void }) {
   const measures = readMeasures(data)
+  const custom = readCustom(data)
   const set = (key: string, next: number[]) => onChange({ ...data, measures: { ...measures, [key]: next } })
+  const setCustom = (next: CustomFloor[]) => onChange({ ...data, custom: next })
+  const changeCustom = (id: string, changes: Partial<CustomFloor>) => setCustom(custom.map(item => item.id === id ? { ...item, ...changes } : item))
+  const removeCustom = (item: CustomFloor) => { if (!item.values.length || window.confirm('¿Quitar “' + (item.name || 'Otro') + '” y sus medidas?')) setCustom(custom.filter(other => other.id !== item.id)) }
   return <div className="measure-sheet">
     {floorSections.map(section => <MeasureSection key={section.key} label={section.label} hint={section.hint} values={measures[section.key]} onChange={next => set(section.key, next)} />)}
-    <div className="measure-total"><span>Total</span><strong>{formatNumber(measuresTotal(measures))} ft²</strong></div>
+    {custom.map(item => <MeasureSection key={item.id} label={item.name || 'Otro'} name={item.name} values={item.values} onChange={values => changeCustom(item.id, { values })} onRename={name => changeCustom(item.id, { name })} onRemove={() => removeCustom(item)} />)}
+    <button type="button" className="add-floor" onClick={() => setCustom(custom.concat({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: '', values: [] }))}><Icon name="plus" size={16} />Otro tipo de piso</button>
+    <div className="measure-total"><span>Total</span><strong>{formatNumber(measuresTotal(data))} ft²</strong></div>
   </div>
 }
 

@@ -265,6 +265,14 @@
 .paper .measure-add input { flex: 1; min-width: 0; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background-color: var(--color-fill); font-size: 16px; }
 .paper .measure-add input[aria-invalid='true'] { box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.5); }
 .measure-add .pill-button:disabled { opacity: 0.4; }
+.custom-floor-name { flex: 1; min-width: 0; }
+.paper .custom-floor-name input { width: 100%; min-height: 32px; padding: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); border-bottom: 1px dashed var(--color-label-3); }
+.measure-section header .note-action { flex: none; width: 32px; height: 32px; margin: -4px -6px -4px 0; align-self: center; }
+.add-floor {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); border: 1.5px dashed var(--color-label-3); border-radius: var(--radius-md);
+  background: transparent; color: var(--color-accent); font: inherit; font-size: var(--text-md); font-weight: var(--weight-semibold);
+}
+.add-floor:hover { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .measure-error { margin: 6px 0 0; font-size: var(--text-xs); color: var(--color-danger); }
 .measure-total { display: flex; align-items: baseline; justify-content: space-between; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-accent); color: var(--color-on-accent); }
 .measure-total span { font-weight: var(--weight-semibold); }
