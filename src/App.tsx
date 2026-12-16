@@ -481,6 +481,8 @@ function Planner({ session }: { session: Session }) {
     saveTasks(tasks.map(item => item.id === id ? { ...item, date } : item))
     return task
   }
+  const setDoneRef = useRef<(id: string, done: boolean) => void>(() => undefined)
+  setDoneRef.current = (id, done) => saveTasks(tasks.map(item => item.id === id ? { ...item, done } : item))
   const conflictsRef = useRef(conflictsAt)
   conflictsRef.current = conflictsAt
   const showToast = (text: string, undo?: () => void) => {
@@ -584,6 +586,11 @@ function Planner({ session }: { session: Session }) {
     onClickCapture: (event: React.MouseEvent) => { if (longPressed.current) { event.preventDefault(); event.stopPropagation(); longPressed.current = false } },
   })
   const closeActions = () => { setActionTask(null); setConfirmDelete(false) }
+  const actionDone = () => {
+    const task = actionTask; if (!task) return
+    closeActions(); completeTask(task)
+    showToast('“' + task.title + '” ' + (task.done ? 'marked as not done' : 'marked as done'), () => { setDoneRef.current(task.id, task.done); setToast(null) })
+  }
   const actionModify = () => { const task = actionTask; if (!task) return; closeActions(); openTask(task, modal === 'day') }
   const actionMove = () => {
     const task = actionTask; if (!task) return
@@ -694,9 +701,10 @@ function Planner({ session }: { session: Session }) {
       <section className="action-sheet" role="dialog" aria-modal="true" aria-label={'Actions for ' + actionTask.title} onClick={event => event.stopPropagation()}>
         <div className="action-group">
           <header className="action-title"><b>{actionTask.title}</b><span>{timeText(actionTask.time)} · {capitalize(new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(actionTask.date + 'T12:00:00')).replace(/\./g, ''))}</span></header>
-          <button className="action-button" onClick={actionModify}><Icon name="pencil" size={22} />Edit</button>
-          <button className="action-button" onClick={actionMove}><Icon name="calendar" size={22} />Move to another date</button>
-          <button className="action-button danger" onClick={actionDelete}><Icon name="trash" size={22} />{confirmDelete ? 'Confirm: delete' : 'Delete'}</button>
+          <button className="action-button act-done" onClick={actionDone}><span className="action-icon"><Icon name="check" size={20} /></span>{actionTask.done ? 'Mark as not done' : 'Mark as done'}</button>
+          <button className="action-button act-edit" onClick={actionModify}><span className="action-icon"><Icon name="pencil" size={20} /></span>Edit</button>
+          <button className="action-button act-move" onClick={actionMove}><span className="action-icon"><Icon name="calendar" size={20} /></span>Move to another date</button>
+          <button className="action-button act-delete danger" onClick={actionDelete}><span className="action-icon"><Icon name="trash" size={20} /></span>{confirmDelete ? 'Confirm: delete' : 'Delete'}</button>
         </div>
         <button className="action-cancel" onClick={closeActions}>Cancel</button>
       </section>

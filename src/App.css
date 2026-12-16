@@ -658,6 +658,15 @@
 .action-button + .action-button { border-top: var(--hairline); }
 .action-button:hover, .action-button:active { background: var(--color-surface-muted); }
 .action-button.danger { color: var(--color-danger); }
+.action-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--action-color, var(--color-accent)); }
+.action-button.act-done { --action-color: #28a745; color: #1e8e3e; }
+.action-button.act-edit { --action-color: #007aff; color: #007aff; }
+.action-button.act-move { --action-color: #1c3f94; color: #1c3f94; }
+.action-button.act-delete { --action-color: #ff3b30; color: #e5352b; }
+.action-button.act-done:active { background: rgba(40, 167, 69, 0.1); }
+.action-button.act-edit:active { background: rgba(0, 122, 255, 0.1); }
+.action-button.act-move:active { background: rgba(28, 63, 148, 0.1); }
+.action-button.act-delete:active { background: rgba(255, 59, 48, 0.1); }
 .action-cancel { min-height: 54px; border: 0; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-lg); color: var(--color-accent); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .row-static { font-size: var(--text-md); }
 @media (min-width: 601px) { .action-backdrop { align-items: center; } }
