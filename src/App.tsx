@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Icon } from './icons'
 import { supabase, supabaseConfigured } from './supabase'
 import { billingStarsFor, isBillingStar } from './billing'
 import { addAccountRow, loadAll, syncNotes, syncTasks, type Group, type Note, type Task } from './data'
 import { PagesNotebook } from './Pages'
+import { SearchPanel } from './Search'
 import './App.css'
 
 type WheelColumnProps = { label: string; values: string[]; value: string; onChange: (next: string) => void }
@@ -270,6 +271,12 @@ function Planner({ session }: { session: Session }) {
     return promise.catch(() => setSyncError('Could not save the last change. Check your connection and reload the page.')).finally(() => { pendingSaves.current-- })
   }
   const [view, setView] = useState<'calendar' | 'notebook' | 'pages'>('calendar')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [requestedPage, setRequestedPage] = useState('')
+  const [foundNote, setFoundNote] = useState('')
+  // Día o nota al que lleva un resultado del buscador cuando además hay que cambiar de pestaña.
+  const calendarTarget = useRef('')
+  const skipPendingScroll = useRef(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [modal, setModal] = useState<'day' | 'task' | 'note' | 'schedule' | 'move' | null>(null)
   const [editId, setEditId] = useState('')
@@ -336,16 +343,26 @@ function Planner({ session }: { session: Session }) {
   }
   useEffect(() => {
     if (view !== 'calendar') return
-    const frame = window.requestAnimationFrame(() => monthToken(month) === today.slice(0, 7) + '-01' ? scrollToDay(today) : scrollToMonth(month))
+    const target = calendarTarget.current
+    calendarTarget.current = ''
+    const frame = window.requestAnimationFrame(() => target ? scrollToDay(target) : monthToken(month) === today.slice(0, 7) + '-01' ? scrollToDay(today) : scrollToMonth(month))
     return () => window.cancelAnimationFrame(frame)
   }, [view])
   const pendingStartRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (view !== 'notebook') return
+    if (skipPendingScroll.current) { skipPendingScroll.current = false; return }
     // Al abrir el cuaderno, empieza donde comienzan las pendientes.
     const frame = window.requestAnimationFrame(() => { const start = pendingStartRef.current; if (start?.classList.contains('after-done')) start.scrollIntoView({ block: 'start' }) })
     return () => window.cancelAnimationFrame(frame)
   }, [view])
+  // Nota encontrada con el buscador: la centra en pantalla y la resalta unos segundos.
+  useEffect(() => {
+    if (!foundNote) return
+    const frame = window.requestAnimationFrame(() => document.querySelector(`[data-note="${foundNote}"]`)?.scrollIntoView({ block: 'center' }))
+    const timer = window.setTimeout(() => setFoundNote(''), 3000)
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer) }
+  }, [foundNote])
   const dayTasks = billingStarsFor(selected).concat(tasks.filter(task => task.date === selected).sort((a, b) => a.time.localeCompare(b.time)))
   const suggestionGroups = Array.from(new Set(dayTasks.map(task => task.account.trim()).filter(Boolean))).map(accountName => ({ accountName, notes: notes.filter(note => !note.done && note.account.toLowerCase() === accountName.toLowerCase()) })).filter(group => group.notes.length > 0)
   const accountOptions = Array.from(new Set(accounts.concat(tasks.map(task => task.account), notes.map(note => note.account)).filter(Boolean))).sort((a, b) => a.localeCompare(b))
@@ -384,6 +401,29 @@ function Planner({ session }: { session: Session }) {
     const date = new Date(key + 'T12:00:00')
     if (date.getMonth() !== month.getMonth() || date.getFullYear() !== month.getFullYear()) setMonth(new Date(date.getFullYear(), date.getMonth(), 1))
   }
+  const closeSearch = useCallback(() => setSearchOpen(false), [])
+  const showFoundTask = (task: Task) => {
+    setSearchOpen(false)
+    if (view === 'calendar') scrollToDay(task.date)
+    else { calendarTarget.current = task.date; setView('calendar') }
+    setSelected(task.date); setDayAdding(false); setModal('day')
+  }
+  const showFoundNote = (note: Note) => {
+    setSearchOpen(false)
+    if (view !== 'notebook') { skipPendingScroll.current = true; setView('notebook') }
+    setFoundNote(note.id)
+  }
+  const showFoundPage = (id: string) => { setSearchOpen(false); setView('pages'); setRequestedPage(id) }
+  // Ctrl+K / ⌘K abre el buscador en la computadora.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      if (!document.querySelector('.modal-backdrop, .action-backdrop')) setSearchOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const openTask = (task?: Task, fromDay = false) => {
     if (task) setSelected(task.date)
     setBackToDay(fromDay); setEditId(task ? task.id : ''); setTitle(task ? task.title : '')
@@ -632,7 +672,7 @@ function Planner({ session }: { session: Session }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [modal, backToDay])
-  const renderNoteRow = (accountName: string, items: Note[]) => <div className="notebook-row" key={(items[0].done ? 'done-' : 'todo-') + accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={note.done ? 'notebook-task completed' : 'notebook-task'} key={note.id}>
+  const renderNoteRow = (accountName: string, items: Note[]) => <div className="notebook-row" key={(items[0].done ? 'done-' : 'todo-') + accountName}><div className="notebook-account-cell">{accountName}</div><div className="notebook-task-cell">{items.map(note => <article className={'notebook-task' + (note.done ? ' completed' : '') + (foundNote === note.id ? ' found' : '')} data-note={note.id} key={note.id}>
     <button className="check-button" onClick={() => toggleNote(note)} aria-pressed={Boolean(note.done)} aria-label={note.done ? 'Undo: ' + note.title : 'Mark as done: ' + note.title} title={note.done ? 'Undo' : 'Done'}><span>{note.done && <Icon name="check" size={14} />}</span></button>
     <button className="notebook-task-title" onClick={() => openNote(note)}>{note.title}</button>
     <span className="note-actions">
@@ -649,6 +689,7 @@ function Planner({ session }: { session: Session }) {
       <a className="brand" href="#"><span className="brand-mark"><Icon name="calendar" size={18} /></span><span>Smart Planner</span></a>
       <div className="topbar-actions">
         <Segmented label="View" className="view-switch" value={view} onChange={setView} options={[['calendar', 'Calendar'], ['notebook', <>Notes{notes.length > 0 && <b className="badge">{notes.length}</b>}</>], ['pages', 'Notebook']]} />
+        <button className="icon-button search-button" onClick={() => setSearchOpen(true)} aria-label="Search" title="Search (Ctrl+K)"><Icon name="search" size={22} /></button>
         <button className="icon-button account-button" onClick={() => { void supabase.auth.signOut() }} aria-label="Sign out" title={'Sign out (' + (session.user.user_metadata.user_name || session.user.email || 'GitHub') + ')'}>
           {session.user.user_metadata.avatar_url ? <img src={session.user.user_metadata.avatar_url} alt="" /> : <Icon name="logout" />}
         </button>
@@ -675,7 +716,7 @@ function Planner({ session }: { session: Session }) {
             </section>)}
           </div>
           <div className="calendar-legend"><span><i className="dot account" />Account / building</span><span><i className="dot office" />KG Work</span><span><i className="dot personal" />Personal</span><span>{ALL_DAY_MARK} All day</span><span><i className="dot weekend-dot" />Weekend</span></div>
-        </section> : view === 'pages' ? <PagesNotebook accounts={accountOptions} userId={session.user.id} /> : <>
+        </section> : view === 'pages' ? <PagesNotebook accounts={accountOptions} userId={session.user.id} requestedId={requestedPage} onRequestHandled={() => setRequestedPage('')} /> : <>
           <div className="page-heading"><h1>Notes</h1><button className="pill-button" onClick={() => openNote()}><Icon name="plus" size={18} />Add</button></div>
           <section className="notebook-board">
             <div className="notebook-board-heading"><span>Account</span><span>Task</span></div>
@@ -695,6 +736,7 @@ function Planner({ session }: { session: Session }) {
       {ASSISTANT_ENABLED && <button type="button" className={'assistant-bubble' + (assistantOpen ? ' open' : '')} onClick={() => setAssistantOpen(open => !open)} aria-label={assistantOpen ? 'Minimize assistant' : 'Open assistant'} aria-expanded={assistantOpen}><Icon name={assistantOpen ? 'close' : 'sparkle'} size={22} /></button>}
     </div>
 
+    {searchOpen && <SearchPanel tasks={tasks} notes={notes} today={today} formatTime={timeText} noteLabel={noteLabel} onClose={closeSearch} onTask={showFoundTask} onNote={showFoundNote} onPage={showFoundPage} />}
     {drag && <div className={'drag-ghost calendar-task ' + (drag.task.time ? drag.task.group : 'all-day')} style={{ left: drag.x, top: drag.y }} aria-hidden="true"><span className={'chip-time' + (drag.task.time ? '' : ' all-day')}>{formatTime(drag.task.time)}</span>{drag.task.title}</div>}
     {toast && <div className="toast" role="status"><span>{toast.text}</span>{toast.undo && <button type="button" className="text-button" onClick={toast.undo}>Undo</button>}</div>}
     {actionTask && <div className="action-backdrop" onClick={() => { if (Date.now() - actionOpenedAt.current > 350) closeActions() }} onContextMenu={event => event.preventDefault()}>

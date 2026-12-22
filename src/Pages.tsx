@@ -23,7 +23,7 @@ const formatDate = (key: string) => key ? dateLabel.format(new Date(key + 'T12:0
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId: string }) {
+export function PagesNotebook({ accounts, userId, requestedId, onRequestHandled }: { accounts: string[]; userId: string; requestedId: string; onRequestHandled: () => void }) {
   const [pages, setPages] = useState<NotebookPage[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -128,6 +128,14 @@ export function PagesNotebook({ accounts, userId }: { accounts: string[]; userId
     setOpenId('')
     setSaveState('idle')
   }
+
+  // El buscador general pidió abrir una página: guarda y cierra la que estuviera abierta y pasa a esa.
+  useEffect(() => {
+    if (!requestedId) return
+    onRequestHandled()
+    if (requestedId === openId) return
+    void closePage().then(() => setOpenId(requestedId))
+  }, [requestedId])
 
   const open = pages.find(page => page.id === openId)
   if (open) return <PageEditor page={open} accounts={accounts} saveState={saveState} onChange={changes => update(open.id, changes)} onBack={() => { void closePage() }}
