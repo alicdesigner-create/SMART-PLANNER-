@@ -23,3 +23,15 @@ export function billingStarsFor(key: string): Task[] {
     .filter(item => Math.min(item.day, lastDay) === day)
     .map(item => ({ id: BILLING_PREFIX + item.client + '-' + key, title: 'Billing ' + item.client + ' $' + item.amount, date: key, time: '', group: 'personal', account: '', done: false }))
 }
+
+// El próximo cobro de cada cliente a partir de una fecha (para el buscador, que no recorre todos los meses).
+export function upcomingBillingStars(from: string): Task[] {
+  const [year, month, day] = from.split('-').map(Number)
+  const found = new Map<string, Task>()
+  for (let offset = 0; offset <= 31; offset++) {
+    const date = new Date(year, month - 1, day + offset)
+    const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+    for (const star of billingStarsFor(key)) if (!found.has(star.title)) found.set(star.title, star)
+  }
+  return Array.from(found.values())
+}
